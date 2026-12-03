@@ -1,0 +1,323 @@
+# SPEC: Crew, jailed multi-model agent teams
+
+A Python launcher that starts Docker jails, the container image they run, and the Markdown and JSON configuration
+for OpenCode.
+
+## 1. Goal
+
+A team of AI "junior developers" you can point at any project, personal or company work.
+
+- `lead` decides per task how much it needs: an answer, one worker, or competing workers from different labs.
+- Code is never delivered unreviewed: two workers compete, a model of another lab reviews each, and a judge from a lab
+  that took no part picks.
+- Effort grows in levels (§6): more attempts on a cheap tier come before a more expensive tier.
+- Work happens in external Git worktrees inside a per-project container jail. Nothing Crew-specific is written into a
+  repository.
+- Company and personal work use separate keys, models and memory.
+
+## 2. Non-goals
+
+- No fork of OpenCode, no plugin, no host services.
+- No Docker inside jails, no egress allowlist, no enterprise sandboxing.
+- No cost tracking or budget enforcement (providers do that).
+- No pushing, PR creation, issue queue or multi-user features.
+- No provider switching in the middle of a run.
+- No guarantees enforced by code inside the jail. Flow rules are prompts; the hard boundaries are mounts and which keys
+  are present.
+
+## 3. Architecture
+
+```
+HOST
+├─ ~/.crew/keys/<context>.env        provider keys for that context (mode 600)
+├─ ~/.crew/projects/<slug>           one line: the project's context
+├─ ~/.crew/shared/opencode/          HARNESS: AGENTS.md, opencode.jsonc, cli.json, agents/, prompts/,
+│                                    skills/, contexts/<context>.jsonc
+├─ ~/.crew/system/<context>/         opencode.jsonc: a link to the context's config in the jail
+├─ ~/.crew/memory/<context>/         preferences.md, notes/, runs.jsonl
+├─ ~/.crew/homes/<slug>/             private home per project (sessions, caches)
+└─ ~/.crew/wt/<slug>/                run directories: external worktrees, research answers
+
+JAIL (one per project; user `crew` with host uid)
+  <project>                 (same host path)  rw
+  <project>/.git/config, <project>/.git/hooks ro   (when .git is a directory)
+  ~/.crew/wt/<slug>         (same host path)  rw
+  /home/crew                ← homes/<slug>
+  /home/crew/.config/opencode ← shared/opencode                   ro
+  /etc/opencode             ← system/<context>                    ro
+  /home/crew/.crew          ← memory/<context>                    rw
+  env: keys/<context>.env, CREW_WT_DIR, CREW_CONTEXT, CREW_AGENT,
+       TOKENSAVE_STATE_DIR, TOKENSAVE_USER_CONFIG_DIR,
+       GIT_AUTHOR_NAME/EMAIL, GIT_COMMITTER_NAME/EMAIL
+```
+
+- **`CREW_HOME`** names another directory than `~/.crew`. Two versions of Crew that are compared need one each:
+  sharing it, both run whichever harness was installed last.
+- **Context** = one key file + one model config + one memory directory. A context exists when
+  `contexts/<context>.jsonc` exists. The package ships one, `default`; any other is yours. A provider whose key is
+  not in the context's key file cannot be used from that jail. The context config additionally sets a `provider.use`
+  policy, and because it is OpenCode's system config in the jail it outranks any `opencode.json` a repository ships.
+- **The harness declares the agents, a context gives them models.** `opencode.jsonc` declares every subagent of §5
+  with its prompt and permissions. A context config holds the providers, the policy and one model per agent, and
+  nothing else: a context of yours stays valid when a prompt or a permission changes. OpenCode merges the two.
+- **System config through a link.** `/etc/opencode/opencode.jsonc` is a symbolic link into the harness mount, in a
+  directory mounted read-only. A bind mount of the single file would keep serving the old file after an editor
+  replaces it, and running jails would miss the change.
+- **Same-path mounts.** `<project>` and `~/.crew/wt/<slug>` are mounted at their canonical host paths, so worktrees
+  are valid on both host and jail. `CREW_WT_DIR` tells agents where that is.
+- **Git identity.** The launcher resolves the host's effective `user.name`/`user.email` for the repository and
+  exports them as the standard `GIT_*` variables. Agents commit normally. If the host has no identity, `git commit`
+  fails and `lead` asks you.
+- **Private home per project** keeps OpenCode sessions, locks and caches from colliding across concurrent jails.
+
+## 4. Launcher
+
+Python with Click, installed as the command `crew`. It needs Docker and Git on the host.
+
+| Command | Behaviour |
+|---|---|
+| `crew [dir]` | Resolve `realpath`, look up the context (on first use take the only one or ask, and store it), start the jail with the mounts in §3, start OpenCode in `<project>` |
+| `crew --context <name> [dir]` | Rebind the project to another context, then start |
+| `crew --maintain [--context <name>]` | No project mounted; harness and all of `~/.crew/memory/` mounted read-write. For writing contexts, trying changes to agents and prompts, and tidying memory. Without `--context` it takes the only context, or asks |
+| `crew --shell …` | The same jail with `bash` in place of OpenCode |
+| `crew --version` | Print the version of the installed package and exit |
+
+- **Harness.** The package owns the harness. The copy in `~/.crew/shared/opencode/` carries a stamp: the version of
+  Crew and a digest of the packaged files. When the stamp differs from the package, the launcher replaces the whole
+  copy without asking: new files arrive, old files go, edits are lost. Only the context files the package does not
+  ship stay. A change that should last is made in the Crew repository.
+- **Context check.** The launch stops when the context gives no model to an agent the harness declares. A context
+  takes an agent out with `"disabled": true`.
+- **Context names.** A context name is a file name: it starts with a letter or a digit and holds only letters,
+  digits, dots, underscores and dashes, and it is never `..`. The launch stops when `--context` names anything else.
+  A binding that holds a name the harness cannot use, or one it no longer defines, stops with the instructions of a
+  rebind, `crew --context <name> <project>`, which performs it.
+- **Image.** One image, `crew:<version>`, built when missing: `debian:trixie-slim` with Git, `gh`, a pinned OpenCode
+  v2, a pinned TokenSave and a pinned `uv`, plus the toolchains projects have needed so far. A project that needs
+  another tool gets it added to this image. OpenCode and TokenSave arrive as binaries for the architecture of the
+  build, so one Dockerfile covers x64, arm64, x86_64 and aarch64. The user `crew` is created with the host's uid and
+  gid: a group or user that already holds them is renamed, otherwise `crew` is created.
+- **Build.** The image builds with the builder of the host. A Buildx builder with the `docker-container` driver
+  keeps its result in the build cache, where `docker run` does not find it, so the build passes `--load` when Buildx
+  is present.
+- **Jail.** `docker run --rm`, named `crew-<slug>`. The slug is `<directory name, cut to 48 characters>-<first 8
+  hex digits of the SHA-256 of the path>`. A second launch for a project whose jail runs is refused, with the name
+  of the container. The jail runs as the uid and gid the image was built with (`--user`), and carries the labels
+  `crew.managed=true`, `crew.context=<context>` and `crew.project=<slug>`, or `crew.mode=maintain` in
+  `crew --maintain`. A jail has no capabilities and cannot gain privileges. It gets 3/8 of the CPUs and half of the
+  memory of the Docker host, and 1024 processes.
+- **Key file.** The launch stops with instructions when `keys/<context>.env` is missing, when group or others can
+  read it, and when the owner cannot read it. `gh` reads `GH_TOKEN` from it when present.
+- **Tokensave** runs as an MCP server in the jail and keeps its index and its configuration in the jail's home
+  (`TOKENSAVE_STATE_DIR`, `TOKENSAVE_USER_CONFIG_DIR`), outside the checkout.
+
+## 5. Agents and models
+
+Stock OpenCode agents; the only per-agent settings are a prompt, a model and permissions.
+
+| Agent | Mode | Model | Permissions |
+|---|---|---|---|
+| `lead` | primary, default | one model of the standard tier | shell; subagents; no web; `edit` allowed only under `~/.crew/**` |
+| `worker-<tier>-<lab>` | subagent | the lab's model of that tier | edit, shell, web: the jail is the boundary |
+| `reviewer-<tier>-<lab>` | subagent | the same model as that worker | read, shell, web; no edit |
+| `judge-<tier>-<lab>` | subagent, fast and standard tier | the same model as that worker | read, shell; no edit, no web |
+| `maintain` | primary, default in `--maintain` | same as `lead` | edit, shell, web |
+
+- **Tiers** are `fast`, `standard` and `frontier`, by price. **Labs** are the letters `d`, `z` and `m`, after the
+  labs of `default`: DeepSeek, Z-AI and MiniMax (Moonshot on the frontier tier), all on OpenRouter. A context of
+  yours maps three labs of its own onto the letters. Within a tier each letter is one lab.
+- `lead` and `maintain` have their prompt in `agents/`. Workers, reviewers and judges share one prompt file per
+  role: `prompts/worker.md`, `prompts/reviewer.md`, `prompts/judge.md`. `lead`'s prompt contains the flow in §6.
+- `CREW_AGENT` selects the default agent: the launcher sets `lead` in a project jail and `maintain` in `--maintain`.
+- **Lab rules.** Two workers of one run are from different labs. A reviewer is from another lab than its worker
+  [R5]: the same lab is allowed, and the report names it. A judge is from a lab that neither wrote nor reviewed an
+  attempt of the run [R6]: this has no exception. With two attempts the two labs review each other and the third
+  lab judges.
+- `lead` has no web tools, so that what needs the web is delegated. It stays on the standard tier: it carries the
+  flow, and its token use is small next to the workers' as long as it passes paths, not text (§6).
+- Subagents run in the background, so they cannot ask: an open question goes into their report.
+
+## 6. Flow
+
+`lead` handles every prompt at the lowest level that fits it, and names the level and the agents before it launches
+any.
+
+| Level | Who works | Lowest level for |
+|---|---|---|
+| 1 | `lead` alone, or one fast worker | a simple question that is neither coding nor research |
+| 2 | one fast worker and its reviewer | research |
+| 3 | two fast workers, a reviewer each, one fast judge | coding |
+| 4 | one standard worker and its reviewer | |
+| 5 | two standard workers, a reviewer each, one standard judge | |
+| 6 | one frontier worker and its reviewer | |
+
+- The two minimums hold: neither `lead` nor a habit goes below them.
+- A level with two workers has a judge. Level 6 is the highest: the frontier tier has one pair and no judge.
+- The level rises when the task is hard, risky or ambiguous, and when you name a level or ask for more effort. A
+  task of negligible complexity stays on the fast tier.
+- `lead` never climbs on its own after a run. The report of a run that delivered nothing names the next level.
+
+**Direct (level 1).** Questions, explanations, code reading and questions about earlier work of the session are
+answered by `lead`. A question it cannot answer without the web goes to one fast worker.
+
+**Runs.** Levels 2 to 6 are a run: `run=$(mktemp -d "$CREW_WT_DIR/XXXXXX")`, with one directory per attempt,
+`$run/<n>`. A worker leaves its work there, and the reviewer and the judge read it there. `lead` passes paths: it
+never pastes one agent's work into another agent's prompt.
+
+**Coding.**
+
+1. **Plan.** Read `~/.crew/preferences.md` and relevant notes. Choose the level. Ask only for what is missing and
+   needed, and remember the answer.
+2. **Set up.** `base=$(git rev-parse HEAD)`; per attempt `git worktree add -b crew-tmp/<run>/<n> "$run/<n>"
+   "$base"`. If this fails (no repository, no commit), say why and stop.
+3. **Implement.** Launch one worker per attempt, in parallel, each with the task, its worktree path and what "done"
+   means. A worker works only inside its worktree, runs the project's own checks, commits, and reports what changed
+   and what it is unsure about.
+4. **Review.** Launch a reviewer per attempt, with the task, the worktree path and `base`, without the worker's
+   self-assessment. The reviewer reads the diff, runs the repository's checks itself, and returns `approve` or `fix`
+   with findings by severity plus the exact commands it ran and their results.
+5. **Fix once.** On `fix`, send the findings to the same worker session, then have the same reviewer re-check. Still
+   not approved after one round: the attempt is not deliverable.
+6. **Judge.** Only when two attempts are approved. The judge gets the task, the attempts by number and their
+   reviews, never agent or model names. It picks one or rejects all, with reasons.
+7. **Deliver.** `git branch <name> <commit>`, never `-f`. If the name exists, ask for another. Then `git worktree
+   remove` each attempt (never `--force`) and delete this run's `crew-tmp` branches. Whatever Git refuses to remove
+   stays and is reported. A worker creates no tag, because attempts share the repository's tags: `lead` creates the
+   tags the project's rules ask for on the delivered commits. With nothing deliverable, create no branch, leave every worktree and branch in place, and
+   report where they are.
+8. **Report.** Delivered branch, what changed, the level, which checks actually ran and who ran them, anything left
+   behind. Append one line to `~/.crew/runs.jsonl` (date, repository, type, level, attempts with their agents and
+   verdicts, models, outcome). If something reusable came up, write one note.
+
+**Research.** The same shape without Git. The attempt directory holds the worker's answer as a file: a URL and the
+date of the source for every claim, and its own estimates marked as such. The reviewer opens the sources. `lead`
+changes no answer itself: what it would add is unreviewed. An answer that is not approved after the fix round is
+reported as not approved, with the open findings. With two attempts the judge picks one or reports the disagreement.
+
+**Habits are preferences, not modes.** "Branches here are named `feat/<task>`", "this repository's tests only run
+in CI, don't run them locally", "ask me before creating the branch" are plain lines in `preferences.md` that `lead`
+follows and passes on. The default is: the reviewer runs whatever checks the repository offers, and the summary
+states what was and was not run.
+
+## 7. Memory
+
+| Path in the jail | Content | Loaded |
+|---|---|---|
+| `~/.config/opencode/AGENTS.md` | The jail's rules, which nothing overrides, then the user's rules for AI agents in full (this repository's `AGENTS.md`), which a project's own instruction files override | Every session |
+| `~/.config/opencode/skills/` | The skills the package ships | On demand |
+| `~/.crew/preferences.md` | Habits for this context, one line each, under 50 lines | Every session via `instructions` |
+| `~/.crew/notes/*.md` | One lesson per file, stamped with date and repository | On demand |
+| `~/.crew/runs.jsonl` | One line per run, for judging which models earn their slot | By you |
+
+- Agents write memory with ordinary tools: append a line to `preferences.md`, or create a new file in `notes/`. No
+  tool, no filter.
+- Always-loaded text stays short and curated; bloated context files raise cost without improving success [R1]. The
+  user's rules are the exception by decision: every agent of every jail reads them whole.
+- Tidying (merging duplicates, dropping stale notes, promoting a lesson into `preferences.md`) is a conversation in
+  `crew --maintain`, and the skill `tidy-memory` guides it. A lesson for the rules, a prompt or a skill is a change
+  to the Crew repository (§4).
+
+## 8. Accepted risks
+
+- **The flow is prompted, not enforced.** `lead` can pick a wrong level, skip a review or mis-assign a lab. The
+  summary and `runs.jsonl` make that visible; nothing prevents it.
+- **Provider keys are readable inside the jail**, like any secret in `<project>`. A hostile repository could
+  exfiltrate the keys of its own context. Use dedicated keys with provider-side spend caps. Keys of other contexts
+  are never present.
+- **`<project>` is mounted read-write.** Worktrees keep your checkout untouched in normal operation; a confused agent
+  could still alter it. Push important work first.
+- **Memory is shared across projects within a context**, so one repository can plant misleading habits for the others
+  in that context.
+- **Leftover run directories accumulate** after rejected or crashed runs. Nothing deletes them automatically; ask
+  `lead` to list and clean them.
+- **Review is not proof.** Models make correlated mistakes [R5] and favour their own output [R6]; different labs and
+  hidden model names reduce this, they do not remove it.
+- **Edits to the harness do not last.** A new version of Crew replaces them, also under running jails, which see the
+  new harness with their next session.
+
+## 9. Acceptance criteria
+
+1. Two project jails run concurrently; files and commits belong to your host uid and carry the host's Git identity
+   for that repository. The harness, the context config, `.git/config` and `.git/hooks` are read-only. A second
+   launch for a project whose jail runs is refused, with the name of the container.
+2. A `company` jail has no personal keys in its environment and cannot see personal memory, and vice versa. A line
+   added to `preferences.md` in one company jail is visible in another.
+3. A simple question is answered by `lead` alone. A simple question that needs the web is answered through one fast
+   worker.
+4. A research prompt without a named effort is answered by a fast worker and reviewed by a reviewer of another lab.
+   The report keeps the URLs and says whether the answer was approved.
+5. A coding task without a named effort runs two fast workers of different labs, each reviewed by the other's lab,
+   and a judge of the third lab. It produces a delivery branch, and the summary lists the commands the reviewers
+   ran. The host checkout's working tree is unchanged and contains no Crew files.
+6. A deliberately flawed attempt gets `fix`, is revised once in the same worktree, and is re-reviewed.
+7. The judge prompt contains no agent or model names, and exactly one attempt is delivered.
+8. Requesting an existing branch name leaves that branch unchanged and results in a question. A worktree with an
+   uncommitted file survives cleanup and appears in the summary.
+9. With nothing approved, no branch is created, every attempt remains inspectable, and the report names the next
+   level.
+10. `crew --maintain` can write a context and edit a prompt, and running jails pick the change up on their next
+    session.
+11. The first launch after another version of Crew is installed runs the harness of that version. A context of
+    yours is still there, and a context that gives no model to one of the new agents stops the launch.
+12. The jail runs as the host's uid and gid, with no capabilities and no way to gain privileges, the CPU, memory
+    and process limits of §4, and the labels `crew.managed`, `crew.context` and `crew.project`, or `crew.mode` in
+    `crew --maintain`.
+
+## 10. Open items
+
+Answered from the documentation of OpenCode v2, TokenSave and Lyceum, and from host spikes. A live run has to
+confirm each:
+
+1. **Subagents.** The `subagent` tool runs in the background and returns a `sessionID` at once: parallel launches
+   work, and the same `sessionID` continues a child for the fix round. `external_directory` is allowed by default,
+   so a child works in `$CREW_WT_DIR` without a prompt.
+2. **Config layering.** `/etc/opencode/opencode.jsonc` outranks `~/.config/opencode/opencode.jsonc` and a project's
+   config, for settings and for `policies`. `instructions` takes `~/…` paths. The TUI creates
+   `~/.config/opencode/cli.json` when it is missing, so the harness ships one. `opencode --standalone` gives each
+   jail its own server.
+3. **Config syntax.** `agents`, `system`, ordered `permissions` (`action`, `resource`, `effect`), `disabled`,
+   top-level `policies`, and `{file:…}`. A relative `{file:…}` resolves against the directory of the config file,
+   which is `/etc/opencode` for a mounted context config: shared prompts are named from the home directory.
+4. **Buildx.** A builder with the `docker-container` driver keeps its result in the build cache, where
+   `docker run` does not find it; the build passes `--load` when `docker buildx version` answers.
+5. **Single-file bind mounts.** A bind mount of one file keeps serving the old inode after an editor replaces it,
+   so a running jail misses the change; the system config is a symbolic link in a read-only directory mount instead.
+6. **Lyceum.** An OpenAI-compatible provider at `https://api.lyceum.technology/openai/v1`, authenticated with
+   `LYCEUM_API_KEY`, with model slugs `lyceum/<vendor>/<model>`.
+7. **Read-only `.git/config` and `.git/hooks`.** `worktree add`, commit, `branch`, `worktree remove` and `branch -D`
+   work.
+8. **OpenCode's native worktrees** take no base commit and no branch name, and `subagent` takes no worktree path:
+   step 2 of the flow stays on `git worktree`.
+9. **TokenSave.** `TOKENSAVE_STATE_DIR` moves every index out of the checkout, and `TOKENSAVE_USER_CONFIG_DIR`
+   keeps its configuration and locks in the jail's home. `tokensave serve` under `mcp.servers` needs no
+   `tokensave install` in the read-only harness.
+
+Open:
+
+10. **Agents across two config layers.** A subagent declared in the harness's `opencode.jsonc` takes its `model`
+    from the context config, as `lead` does from its Markdown file. Until the merge is confirmed, the launcher
+    stops a context that leaves a declared agent without a model (§4, context check).
+11. **`default_agent` from `{env:CREW_AGENT}`**, and a permission rule with the action `*`.
+12. **Level choice.** Run a set of prompts ten times with each candidate `lead` model; count the levels it chose,
+    and skipped or reordered steps. This decides the `lead` model and whether a step has to move into code.
+13. **Cost per run.** `runs.jsonl` cannot rank models without it. Find out whether OpenCode exposes a session's cost
+    to the agent that ran it.
+
+## 11. Sources
+
+- OpenCode v2 agents: https://opencode.ai/v2/docs/agents/
+- OpenCode v2 permissions: https://opencode.ai/v2/docs/permissions/
+- OpenCode v2 policies: https://opencode.ai/v2/docs/policies/
+- OpenCode v2 tools: https://opencode.ai/v2/docs/tools/
+- OpenCode v2 providers: https://opencode.ai/v2/docs/providers/
+- OpenCode v2 skills: https://opencode.ai/v2/docs/skills/
+- OpenCode config: https://opencode.ai/docs/config/
+- OpenCode instructions: https://opencode.ai/docs/instructions/
+- OpenCode providers guide: https://opencode.ai/docs/en/providers/
+- Lyceum inference API: https://lyceum.technology
+- Lyceum serverless inference: https://docs.lyceum.technology/docs/inference/serverless.md
+- TokenSave: https://github.com/aovestdipaperino/tokensave
+- TokenSave state outside the repository: https://github.com/aovestdipaperino/tokensave/blob/master/docs/guide/INDEXING.md
+- [R1] Gloaguen et al., "Evaluating AGENTS.md: Are Repository-Level Context Files Helpful for Coding Agents?", 2026: https://arxiv.org/abs/2602.11988
+- [R5] Kim et al., "Correlated Errors in Large Language Models", ICML 2025: https://arxiv.org/abs/2506.07962
+- [R6] Panickssery, Bowman, Feng, "LLM Evaluators Recognize and Favor Their Own Generations", 2024: https://arxiv.org/abs/2404.13076
