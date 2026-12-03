@@ -167,7 +167,28 @@ def test_the_identity_of_the_repository_wins(home, project, git_config):
 
 def test_half_an_identity_exports_half(project, git_config):
     git_config.write_text("[user]\n\tname = Ada Lovelace\n")
-    assert jail.git_identity(project) == {"GIT_AUTHOR_NAME": "Ada Lovelace", "GIT_COMMITTER_NAME": "Ada Lovelace"}
+    assert jail.git_identity(project) == {
+        "GIT_AUTHOR_NAME": "Ada Lovelace",
+        "GIT_COMMITTER_NAME": "Ada Lovelace",
+        "GIT_CONFIG_COUNT": "1",
+        "GIT_CONFIG_KEY_0": "user.name",
+        "GIT_CONFIG_VALUE_0": "Ada Lovelace",
+    }
+
+
+@pytest.mark.parametrize("key, value", [("user.name", "Ada Lovelace"), ("user.email", "ada@example.org")])
+def test_git_config_answers_with_the_identity_where_no_config_holds_it(project, git_config, tmp_path, key, value):
+    git_config.write_text("[user]\n\tname = Ada Lovelace\n\temail = ada@example.org\n")
+    identity = jail.git_identity(project)
+    git_config.write_text("")
+    asked = subprocess.run(
+        ["git", "-C", str(project), "config", key], env={**os.environ, **identity}, capture_output=True, text=True
+    )
+    assert asked.stdout == value + "\n"
+
+
+def test_a_host_without_an_identity_exports_none(project):
+    assert jail.git_identity(project) == {}
 
 
 def test_the_maintain_jail_mounts_harness_and_all_memory_writable_and_no_project(home):

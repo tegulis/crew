@@ -169,9 +169,12 @@ def maintain_jail(home: Home, context: str, key_file: Path) -> Jail:
 def git_identity(project: Path) -> dict[str, str]:
     """The host's effective `user.name` and `user.email` for the project, as the variables Git reads.
 
-    What the host does not define is left out: `git commit` then fails in the jail, and `lead` asks.
+    `GIT_AUTHOR_*` and `GIT_COMMITTER_*` name author and committer. `GIT_CONFIG_*` makes `git config` answer with the
+    same identity, which rules for agents ask for, without a write to a config file. What the host does not define is
+    left out: `git commit` then fails in the jail, and `lead` asks.
     """
     identity = {}
+    settings = []
     for key, suffix in (("user.name", "NAME"), ("user.email", "EMAIL")):
         try:
             result = subprocess.run(["git", "-C", str(project), "config", key], capture_output=True, text=True)
@@ -181,6 +184,12 @@ def git_identity(project: Path) -> dict[str, str]:
         if result.returncode == 0 and value:
             identity[f"GIT_AUTHOR_{suffix}"] = value
             identity[f"GIT_COMMITTER_{suffix}"] = value
+            settings.append((key, value))
+    for index, (key, value) in enumerate(settings):
+        identity[f"GIT_CONFIG_KEY_{index}"] = key
+        identity[f"GIT_CONFIG_VALUE_{index}"] = value
+    if settings:
+        identity["GIT_CONFIG_COUNT"] = str(len(settings))
     return identity
 
 

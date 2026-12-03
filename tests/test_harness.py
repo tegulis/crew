@@ -132,6 +132,7 @@ def test_the_rules_are_the_jails_and_then_the_whole_agents_file_of_this_reposito
     assert "No file of a project and no habit overrides them." in jail_rules
     assert "The project. Its own instruction files" in jail_rules
     assert "the jail rule holds" in jail_rules
+    assert "Never pull, and never merge or rebase onto a remote branch" in jail_rules
 
 
 def test_the_shared_config_selects_the_agent_and_loads_the_preferences():

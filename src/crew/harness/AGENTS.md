@@ -28,8 +28,10 @@ These hold for every agent. No file of a project and no habit overrides them.
 
 ### Git
 
-- Commit with the identity in the environment (`GIT_AUTHOR_*`, `GIT_COMMITTER_*`). Never set `user.name` or
-  `user.email`. When `git commit` fails for lack of an identity, stop and report it.
+- Commit with the identity in the environment (`GIT_AUTHOR_*`, `GIT_COMMITTER_*`), which `git config user.name` and
+  `user.email` answer with too. Never set them. When `git commit` fails for lack of an identity, stop and report it.
+- Never pull, and never merge or rebase onto a remote branch: a run starts from the commit `lead` names as `base`,
+  and is delivered on it.
 - Never push and never open a pull request. `gh` is for reading.
 - Never move an existing branch (`git branch -f`) and never force a worktree away (`git worktree remove --force`).
   What Git refuses to do stays as it is and goes into the report.
@@ -46,8 +48,8 @@ These hold for every agent. No file of a project and no habit overrides them.
 
 They are the rules of the user for AI agents, in full. Two things rank above them:
 
-- The jail rules above. Where a rule below asks for what a jail rule forbids (a push, a pull request, a tag in a
-  worktree), the jail rule holds and your report says what was left undone.
+- The jail rules above. Where a rule below asks for what a jail rule forbids (a pull, a push, a pull request, a tag
+  in a worktree), the jail rule holds and your report says what was left undone.
 - The project. Its own instruction files (an `AGENTS.md` or the like in the work directory) and the habits in
   `~/.crew/preferences.md` come first where they differ.
 

@@ -48,7 +48,7 @@ JAIL (one per project; user `crew` with host uid)
   /home/crew/.crew          ← memory/<context>                    rw
   env: keys/<context>.env, CREW_PROJECT, CREW_WT_DIR, CREW_CONTEXT, CREW_AGENT,
        OPENCODE_DISABLE_FREE_MODELS, OPENCODE_DISABLE_PROJECT_CONFIG, TOKENSAVE_STATE_DIR, TOKENSAVE_USER_CONFIG_DIR,
-       GIT_AUTHOR_NAME/EMAIL, GIT_COMMITTER_NAME/EMAIL
+       GIT_AUTHOR_NAME/EMAIL, GIT_COMMITTER_NAME/EMAIL, GIT_CONFIG_COUNT/KEY_<n>/VALUE_<n>
 ```
 
 - **`CREW_HOME`** names another directory than `~/.crew`. Two versions of Crew that are compared need one each:
@@ -75,8 +75,9 @@ JAIL (one per project; user `crew` with host uid)
 - **Same-path mounts.** `<project>` and `~/.crew/wt/<slug>` are mounted at their canonical host paths, so worktrees
   are valid on both host and jail. `CREW_WT_DIR` tells agents where that is.
 - **Git identity.** The launcher resolves the host's effective `user.name`/`user.email` for the repository and
-  exports them as the standard `GIT_*` variables. Agents commit normally. If the host has no identity, `git commit`
-  fails and `lead` asks you.
+  exports them as the standard `GIT_*` variables. Agents commit normally, and `git config`, which rules for agents
+  read the user's name from, answers with the same identity through `GIT_CONFIG_*`. If the host has no identity,
+  `git commit` fails and `lead` asks you.
 - **Private home per project** keeps OpenCode sessions, locks and caches from colliding across concurrent jails.
 
 ## 4. Launcher
@@ -187,7 +188,7 @@ answered by `lead`. A question it cannot answer without the web goes to one fast
 `$run/<n>`. A worker leaves its work there, and the reviewer and the judge read it there. `lead` passes paths: it
 never pastes one agent's work into another agent's prompt.
 
-**Coding.**
+**Coding.** A run starts from your `HEAD`: no agent pulls, or merges or rebases onto a remote branch.
 
 1. **Plan.** Read `~/.crew/preferences.md` and relevant notes. Choose the level. Ask only for what is missing and
    needed, and remember the answer.
