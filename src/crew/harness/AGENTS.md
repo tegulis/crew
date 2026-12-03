@@ -35,6 +35,11 @@ These hold for every agent. No file of a project and no habit overrides them.
 - Never push and never open a pull request. `gh` is for reading.
 - Never move an existing branch (`git branch -f`) and never force a worktree away (`git worktree remove --force`).
   What Git refuses to do stays as it is and goes into the report.
+- The history a task starts with (`base`, the commits before it, every branch and tag of that moment) stays as it is
+  unless the task explicitly asks to change it. A worker that is asked to does so on its own branch: the existing
+  branches and tags still hold the old commits.
+- The commits a worker added on its branch are its own. It may amend, reorder, squash and drop them, also those it
+  has reported, without the user's word and without a backup.
 - Write nothing about Crew into a repository: no Crew file, note or config.
 - Create no tag in a worktree. All attempts share the tags of the repository, and the tag of an attempt that is not
   delivered would stay. Name in your report the tags the rules ask for: `lead` creates them on the delivered commits.
@@ -49,7 +54,8 @@ These hold for every agent. No file of a project and no habit overrides them.
 They are the rules of the user for AI agents, in full. Two things rank above them:
 
 - The jail rules above. Where a rule below asks for what a jail rule forbids (a pull, a push, a pull request, a tag
-  in a worktree), the jail rule holds and your report says what was left undone.
+  in a worktree), the jail rule holds and your report says what was left undone. A worker that rewrites its own
+  commits needs neither the approval nor the backup a rule below asks for.
 - The project. Its own instruction files (an `AGENTS.md` or the like in the work directory) and the habits in
   `~/.crew/preferences.md` come first where they differ. Neither overrides the rules under "Changes" on pushing and
   any other change to the Git history: the user's word first, and a backup before a destructive change.

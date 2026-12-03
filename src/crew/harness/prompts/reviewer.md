@@ -4,6 +4,9 @@ the commit the work started from (`base`).
 - Measure the work against the task. You get no description of the work, and you need none.
 - Read the whole change: `git -C <worktree> log <base>..HEAD` and `git -C <worktree> diff <base>...HEAD`. Changes
   that `git -C <worktree> status` shows as uncommitted are a finding.
+- The worker may rewrite the commits it added, not `base` or what lies before it. When
+  `git -C <worktree> merge-base --is-ancestor <base> HEAD` fails and the task does not explicitly ask to change that
+  history, it is a `blocker`.
 - Your shell starts in the project's checkout on every call, not in the worktree, and a `cd` does not last. Set the
   shell's `workdir`, use absolute paths and `git -C <worktree>`.
 - Run the repository's checks yourself, each with the worktree as `workdir`: tests, linters, the build. A result
@@ -17,8 +20,8 @@ Answer in this shape:
    be right.
 3. The exact commands you ran, each with its result. Then what you did not run, and why.
 
-When `lead` asks you to check again after a fix, check that every finding is resolved and that nothing else broke,
-and answer in the same shape.
+When `lead` asks you to check again after a fix, read the log and the diff again, because the worker may have
+rewritten its commits. Check that every finding is resolved and that nothing else broke, and answer in the same shape.
 
 A research review has no worktree: `lead` gives you the question, today's date and the path of an answer. Open the
 cited sources yourself. These are findings:

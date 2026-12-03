@@ -138,6 +138,21 @@ def test_the_rules_are_the_jails_and_then_the_whole_agents_file_of_this_reposito
     assert "Never pull, and never merge or rebase onto a remote branch" in jail_rules
 
 
+def test_a_jail_rule_keeps_the_history_of_a_task_and_gives_a_worker_its_own_commits():
+    jail_rules = " ".join(read("AGENTS.md").partition("# Rules for AI agents")[0].split())
+    assert "stays as it is unless the task explicitly asks to change it" in jail_rules
+    assert "The commits a worker added on its branch are its own" in jail_rules
+    assert "without the user's word and without a backup" in jail_rules
+    assert "A worker that rewrites its own commits needs neither the approval nor the backup" in jail_rules
+
+
+def test_a_worker_gets_the_base_and_its_reviewer_checks_that_it_stays():
+    lead = " ".join(read("agents/lead.md").split())
+    assert "each with the task, the path of its worktree, `base`" in lead
+    assert "the commit your work starts from (`base`)" in " ".join(read("prompts/worker.md").split())
+    assert "git -C <worktree> merge-base --is-ancestor <base> HEAD" in read("prompts/reviewer.md")
+
+
 def test_the_shared_config_selects_the_agent_and_loads_the_preferences():
     config = shared()
     assert config["default_agent"] == "{env:CREW_AGENT}"

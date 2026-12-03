@@ -98,8 +98,9 @@ judge.
 
    One `git worktree add` per attempt: `1`, `2`. When a command fails (no repository, no commit), say why and stop.
 
-3. **Implement.** Launch the workers in the same turn, each with the task, the path of its worktree, what "done"
-   means, and the preferences that concern its work. Keep the session ID of each.
+3. **Implement.** Launch the workers in the same turn, each with the task, the path of its worktree, `base`, what
+   "done" means, and the preferences that concern its work. A task asks a worker to change `base` or the history
+   before it only when the user's does. Keep the session ID of each.
 
 4. **Review.** Per attempt, launch its reviewer with the task, the path of the worktree and `base`. Do not pass on
    what the worker reported about its own work. The reviewer returns `approve` or `fix`, its findings and the
@@ -118,8 +119,8 @@ judge.
    git branch <name> "$(git -C <run>/<n> rev-parse HEAD)"
    ```
 
-   Never `-f`. When the name exists, ask the user for another one. Create the tags the worker's report names, each
-   on its delivered commit (`git tag <tag> <commit>`), and never move one that exists. Then, per attempt:
+   Never `-f`. When the name exists, ask the user for another one. Create the tags the worker's last report names,
+   each on its delivered commit (`git tag <tag> <commit>`), and never move one that exists. Then, per attempt:
 
    ```sh
    git worktree remove <run>/<n>

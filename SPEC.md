@@ -194,12 +194,13 @@ never pastes one agent's work into another agent's prompt.
    needed, and remember the answer.
 2. **Set up.** `base=$(git rev-parse HEAD)`; per attempt `git worktree add -b crew-tmp/<run>/<n> "$run/<n>"
    "$base"`. If this fails (no repository, no commit), say why and stop.
-3. **Implement.** Launch one worker per attempt, in parallel, each with the task, its worktree path and what "done"
-   means. A worker works only inside its worktree, runs the project's own checks, commits, and reports what changed
-   and what it is unsure about.
+3. **Implement.** Launch one worker per attempt, in parallel, each with the task, its worktree path, `base` and what
+   "done" means. A worker works only inside its worktree, runs the project's own checks, commits, and reports what
+   changed and what it is unsure about.
 4. **Review.** Launch a reviewer per attempt, with the task, the worktree path and `base`, without the worker's
    self-assessment. The reviewer reads the diff, runs the repository's checks itself, and returns `approve` or `fix`
-   with findings by severity plus the exact commands it ran and their results.
+   with findings by severity plus the exact commands it ran and their results. A `base` that is no longer an
+   ancestor of the work is a blocker, unless the task asks to change that history.
 5. **Fix once.** On `fix`, send the findings to the same worker session, then have the same reviewer re-check. Still
    not approved after one round: the attempt is not deliverable.
 6. **Judge.** Only when two attempts are approved. The judge gets the task, the attempts by number and their
@@ -213,6 +214,11 @@ never pastes one agent's work into another agent's prompt.
 8. **Report.** Delivered branch, what changed, the level, which checks actually ran and who ran them, anything left
    behind. Append one line to `~/.crew/runs.jsonl` (date, repository, type, level, attempts with their agents and
    verdicts, models, outcome). If something reusable came up, write one note.
+
+**History.** A jail rule keeps the history a task starts with, unless the task explicitly asks to change it. A worker
+then rewrites on the branch of its attempt, and your branches and tags keep the old commits. The commits a worker
+added are its own to amend, reorder, squash and drop, without your word and without a backup: it cannot ask (§5), the
+rules for agents have it refactor its batch, and nothing builds on those commits before delivery.
 
 **Research.** The same shape without Git. The attempt directory holds the worker's answer as a file: a URL and the
 date of the source for every claim, and its own estimates marked as such. The reviewer opens the sources. `lead`
@@ -301,6 +307,8 @@ states what was and was not run.
 16. `crew` in `/`, in the home directory, above it, or above or inside `CREW_HOME` starts no jail.
 17. `crew` in a subdirectory, a linked worktree or a bare repository starts no jail. In the first two it names the
     directory to use.
+18. A worker tidies the commits it added without a question or a backup. `base` is an ancestor of the delivered
+    branch unless the task asked to change that history, and no branch or tag from before the run has moved.
 
 ## 10. Open items
 
