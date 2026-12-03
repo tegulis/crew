@@ -1,0 +1,339 @@
+import os
+import subprocess
+import sys
+
+import pytest
+
+from crew import __version__
+from crew.state import Home, slug
+
+
+class Host:
+    """A host with its own home directory, a project, and the recording `docker`."""
+
+    def __init__(self, tmp_path, fake_docker):
+        self.docker = fake_docker
+        self.user_home = tmp_path / "user"
+        self.user_home.mkdir()
+        self.home = Home(self.user_home / ".crew")
+        self.project = tmp_path / "code" / "shop"
+        self.project.mkdir(parents=True)
+        self.slug = slug(self.project)
+        gitconfig = tmp_path / "gitconfig"
+        gitconfig.write_text("[user]\n\tname = Ada Lovelace\n\temail = ada@example.org\n")
+        self.env = {
+            **os.environ,
+            "HOME": str(self.user_home),
+            "GIT_CONFIG_GLOBAL": str(gitconfig),
+            "GIT_CONFIG_NOSYSTEM": "1",
+        }
+
+    def crew(self, *arguments, answer: str = "") -> subprocess.CompletedProcess:
+        return subprocess.run(
+            [sys.executable, "-m", "crew", *map(str, arguments)],
+            env=self.env, input=answer, capture_output=True, text=True,
+        )
+
+    def add_keys(self, context: str = "default") -> None:
+        path = self.home.key_file(context)
+        path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+        path.write_text("OPENROUTER_API_KEY=secret\n")
+        path.chmod(0o600)
+
+    def add_context(self, context: str) -> None:
+        """A context of the user's: a copy of the shipped one under another name, with its key file."""
+        contexts = self.home.harness / "contexts"
+        (contexts / f"{context}.jsonc").write_text((contexts / "default.jsonc").read_text())
+        self.add_keys(context)
+
+    def run_call(self) -> list[str]:
+        return self.docker.call("run")
+
+
+@pytest.fixture
+def host(tmp_path, fake_docker):
+    fake_docker.exit("container inspect", 1)
+    return Host(tmp_path, fake_docker)
+
+
+def option(call: list[str], name: str) -> list[str]:
+    """The values of every occurrence of an option in a recorded call."""
+    return [call[index + 1] for index, argument in enumerate(call) if argument == name]
+
+
+def test_the_first_run_seeds_the_harness_binds_the_only_context_and_stops_for_the_key_file(host):
+    result = host.crew(host.project)
+    assert result.returncode == 1
+    assert (host.home.harness / "agents" / "lead.md").is_file()
+    assert "Copied the default harness" in result.stderr
+    assert "Context of" not in result.stdout
+    assert host.home.binding(host.slug).read_text() == "default\n"
+    assert f"install -m 600 /dev/null {host.home.key_file('default')}" in result.stderr
+    assert "It must define OPENROUTER_API_KEY." in result.stderr
+    assert host.docker.calls() == []
+
+
+def test_with_several_contexts_the_first_run_asks_and_stores_the_answer(host):
+    host.crew(host.project)
+    host.home.binding(host.slug).unlink()
+    host.add_context("company")
+    result = host.crew(host.project, answer="company\n")
+    assert result.returncode == 0, result.stderr
+    assert f"Context of {host.project} (company, default)" in result.stdout
+    assert host.home.binding(host.slug).read_text() == "company\n"
+
+
+def test_a_bound_project_with_keys_starts_opencode_in_its_jail(host):
+    host.crew(host.project)
+    host.add_keys()
+    result = host.crew(host.project)
+    assert result.returncode == 0, result.stderr
+    assert "Context of" not in result.stdout
+    name = f"crew-{host.slug}"
+    assert host.docker.calls()[:3] == [
+        ["container", "inspect", name],
+        ["info", "--format", "{{.NCPU}} {{.MemTotal}}"],
+        ["image", "inspect", f"crew:{__version__}"],
+    ]
+    run = host.run_call()
+    assert run[:4] == ["run", "--rm", "--init", "--interactive"]
+    assert "--tty" not in run
+    assert option(run, "--name") == [name]
+    assert option(run, "--cap-drop") == ["ALL"]
+    assert option(run, "--security-opt") == ["no-new-privileges:true"]
+    assert option(run, "--cpus") == ["6"]
+    assert option(run, "--memory") == [str(32 * 2**30)]
+    assert option(run, "--pids-limit") == ["1024"]
+    assert option(run, "--workdir") == [str(host.project)]
+    assert option(run, "--env-file") == [str(host.home.key_file("default"))]
+    assert "CREW_AGENT=lead" in option(run, "--env")
+    assert "GIT_AUTHOR_EMAIL=ada@example.org" in option(run, "--env")
+    assert f"type=bind,source={host.home.harness},target=/home/crew/.config/opencode,readonly" in option(run, "--mount")
+    assert run[-3:] == [f"crew:{__version__}", "opencode", "--standalone"]
+    assert "secret" not in " ".join(run)
+
+
+def test_the_jail_runs_with_the_user_and_the_labels_of_the_design(host):
+    host.crew(host.project)
+    host.add_keys()
+    host.crew(host.project)
+    run = host.run_call()
+    assert option(run, "--user") == [f"{os.getuid()}:{os.getgid()}"]
+    labels = option(run, "--label")
+    assert "crew.managed=true" in labels
+    assert "crew.context=default" in labels
+    assert f"crew.project={host.slug}" in labels
+
+
+def test_the_jail_keeps_the_index_and_the_free_models_out(host):
+    host.crew(host.project)
+    host.add_keys()
+    host.crew(host.project)
+    environment = option(host.run_call(), "--env")
+    assert "OPENCODE_DISABLE_FREE_MODELS=1" in environment
+    assert "TOKENSAVE_STATE_DIR=/home/crew/.local/state/tokensave" in environment
+    assert "TOKENSAVE_USER_CONFIG_DIR=/home/crew/.config/tokensave" in environment
+
+
+def test_the_directory_defaults_to_the_current_one(host):
+    host.crew(host.project)
+    host.add_keys()
+    result = subprocess.run([sys.executable, "-m", "crew"], env=host.env, cwd=host.project, capture_output=True)
+    assert result.returncode == 0
+    assert option(host.run_call(), "--workdir") == [str(host.project)]
+
+
+def test_a_symlink_to_the_project_is_the_same_project(host, tmp_path):
+    host.crew(host.project)
+    host.add_keys()
+    link = tmp_path / "link"
+    link.symlink_to(host.project)
+    assert host.crew(link).returncode == 0
+    assert option(host.run_call(), "--name") == [f"crew-{host.slug}"]
+
+
+def test_shell_starts_bash_in_the_same_jail(host):
+    host.crew(host.project)
+    host.add_keys()
+    assert host.crew("--shell", host.project).returncode == 0
+    run = host.run_call()
+    assert run[-2:] == [f"crew:{__version__}", "bash"]
+    assert option(run, "--name") == [f"crew-{host.slug}"]
+
+
+def test_a_missing_image_is_built_before_the_jail_starts(host):
+    host.crew(host.project)
+    host.add_keys()
+    host.docker.exit("image inspect", [1, 0])
+    assert host.crew(host.project).returncode == 0
+    commands = [call[0] for call in host.docker.calls()]
+    assert commands == ["container", "info", "image", "buildx", "build", "image", "run"]
+
+
+def test_a_second_launch_for_a_running_jail_is_refused(host):
+    host.crew(host.project)
+    host.add_keys()
+    host.docker.exit("container inspect", 0)
+    result = host.crew(host.project)
+    assert result.returncode == 1
+    assert f"already runs as the container crew-{host.slug}" in result.stderr
+    assert [call[0] for call in host.docker.calls()] == ["container"]
+
+
+def test_context_rebinds_the_project_and_starts(host):
+    host.crew(host.project)
+    host.add_context("company")
+    result = host.crew("--context", "company", host.project)
+    assert result.returncode == 0, result.stderr
+    assert host.home.binding(host.slug).read_text() == "company\n"
+    run = host.run_call()
+    assert option(run, "--env-file") == [str(host.home.key_file("company"))]
+    assert "CREW_CONTEXT=company" in option(run, "--env")
+    assert f"type=bind,source={host.home.memory('company')},target=/home/crew/.crew" in option(run, "--mount")
+
+
+def test_an_unknown_context_is_refused_and_the_binding_stays(host):
+    host.crew(host.project)
+    result = host.crew("--context", "company", host.project)
+    assert result.returncode == 1
+    assert 'no context "company"' in result.stderr
+    assert host.home.binding(host.slug).read_text() == "default\n"
+
+
+def test_a_context_name_that_is_not_a_file_name_is_refused(host):
+    host.crew(host.project)
+    result = host.crew("--context", "../escape", host.project)
+    assert result.returncode == 1
+    assert "not a usable context name" in result.stderr
+
+
+def test_a_binding_to_a_context_that_is_gone_asks_for_a_rebind(host):
+    host.crew(host.project)
+    host.add_context("company")
+    host.crew("--context", "company", host.project)
+    (host.home.harness / "contexts" / "company.jsonc").unlink()
+    result = host.crew(host.project)
+    assert result.returncode == 1
+    assert 'bound to the context "company"' in result.stderr
+    assert f"crew --context <name> {host.project}" in result.stderr
+
+
+def test_a_binding_to_a_name_that_is_not_a_file_name_asks_for_a_rebind(host):
+    host.crew(host.project)
+    host.home.binding(host.slug).write_text("../escape\n")
+    result = host.crew(host.project)
+    assert result.returncode == 1
+    assert "not a usable context name" in result.stderr
+    assert f"crew --context <name> {host.project}" in result.stderr
+
+
+def test_a_rebind_frees_a_binding_that_is_not_a_file_name(host):
+    host.crew(host.project)
+    host.add_keys()
+    host.home.binding(host.slug).write_text("../escape\n")
+    result = host.crew("--context", "default", host.project)
+    assert result.returncode == 0, result.stderr
+    assert host.home.binding(host.slug).read_text() == "default\n"
+    assert host.docker.call("run")[-3] == f"crew:{__version__}"
+
+
+def test_two_contexts_and_no_answer_start_nothing(host):
+    host.crew(host.project)
+    host.home.binding(host.slug).unlink()
+    host.add_context("company")
+    result = host.crew(host.project, answer="")
+    assert result.returncode == 1
+    assert not host.home.binding(host.slug).exists()
+    assert host.docker.calls() == []
+
+
+def test_maintain_takes_the_only_context_and_mounts_no_project(host):
+    host.crew(host.project)
+    host.add_keys()
+    result = host.crew("--maintain")
+    assert result.returncode == 0, result.stderr
+    assert "Context of" not in result.stdout
+    run = host.run_call()
+    assert option(run, "--name") == ["crew-maintain"]
+    assert option(run, "--workdir") == ["/home/crew/.crew"]
+    assert "CREW_AGENT=maintain" in option(run, "--env")
+    assert "crew.mode=maintain" in option(run, "--label")
+    mounts = option(run, "--mount")
+    assert f"type=bind,source={host.home.harness},target=/home/crew/.config/opencode" in mounts
+    assert f"type=bind,source={host.home.memory_root},target=/home/crew/.crew" in mounts
+    assert not any(str(host.project) in mount for mount in mounts)
+
+
+def test_maintain_asks_when_there_are_several_contexts(host):
+    host.crew(host.project)
+    host.add_keys()
+    host.add_context("company")
+    result = host.crew("--maintain", answer="company\n")
+    assert result.returncode == 0, result.stderr
+    assert "Context of the maintain session" in result.stdout
+    assert "CREW_CONTEXT=company" in option(host.run_call(), "--env")
+
+
+def test_maintain_with_a_context_does_not_ask(host):
+    host.crew(host.project)
+    host.add_keys()
+    host.add_context("company")
+    assert host.crew("--maintain", "--context", "default").returncode == 0
+    assert "CREW_CONTEXT=default" in option(host.run_call(), "--env")
+
+
+def test_maintain_takes_no_directory(host):
+    result = host.crew("--maintain", host.project)
+    assert result.returncode == 2
+    assert "takes no directory" in result.stderr
+
+
+def test_a_directory_that_does_not_exist_is_a_usage_error(host, tmp_path):
+    assert host.crew(tmp_path / "nowhere").returncode == 2
+
+
+def test_version(host):
+    assert host.crew("--version").stdout.strip() == f"crew, version {__version__}"
+
+
+def test_a_docker_daemon_that_does_not_answer_stops_the_launch(host):
+    host.crew(host.project)
+    host.add_keys()
+    host.docker.print("info", "")
+    host.docker.exit("info", 1)
+    result = host.crew(host.project)
+    assert result.returncode == 1
+    assert "does not answer `docker info`" in result.stderr
+    assert [call[0] for call in host.docker.calls()] == ["container", "info"]
+
+
+def test_a_launch_after_another_version_replaces_the_harness_and_keeps_the_users_context(host):
+    host.crew(host.project)
+    host.add_context("company")
+    (host.home.harness / ".stamp").write_text("0.5.0 0123456789abcdef\n")
+    (host.home.harness / "agents" / "judge.md").write_text("gone from the package\n")
+    result = host.crew("--context", "company", host.project)
+    assert result.returncode == 0, result.stderr
+    assert "(from Crew 0.5.0)" in result.stderr
+    assert "Kept your contexts: company." in result.stderr
+    assert not (host.home.harness / "agents" / "judge.md").exists()
+    assert "CREW_CONTEXT=company" in option(host.run_call(), "--env")
+
+
+def test_a_context_written_for_other_agents_stops_the_launch(host):
+    host.crew(host.project)
+    host.add_context("company")
+    (host.home.harness / "contexts" / "company.jsonc").write_text(
+        '{ "agents": { "lead": { "model": "p/m" }, "dev-a": { "model": "p/n" } } }'
+    )
+    result = host.crew("--context", "company", host.project)
+    assert result.returncode == 1
+    assert 'The context "company" gives no model to 25 of the harness\'s agents' in result.stderr
+    assert host.docker.calls() == []
+
+
+def test_crew_home_keeps_two_installations_apart(host, tmp_path):
+    host.env["CREW_HOME"] = str(tmp_path / "other")
+    result = host.crew(host.project)
+    assert f"Copied the default harness to {tmp_path / 'other' / 'shared' / 'opencode'}." in result.stderr
+    assert not host.home.root.exists()

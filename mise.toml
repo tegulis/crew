@@ -1,0 +1,59 @@
+[tools]
+python = "3.13"
+uv = "latest"
+
+[tasks.sync]
+description = "Install the project dependencies into the uv environment"
+run = "uv sync"
+
+[tasks.test]
+description = "Run the test suite"
+run = "uv run pytest"
+
+[tasks.check]
+description = "Run the test suite and validate the shipped JSONC configs"
+run = """
+#!/usr/bin/env bash
+set -euo pipefail
+uv run pytest
+uv run python - <<'PYTHON'
+from pathlib import Path
+
+from crew import jsonc
+
+for path in [
+    "src/crew/harness/cli.json",
+    "src/crew/harness/opencode.jsonc",
+    "src/crew/harness/contexts/default.jsonc",
+]:
+    jsonc.loads(Path(path).read_text())
+PYTHON
+"""
+
+[tasks.build]
+description = "Build the Python wheel and sdist with uv"
+run = "uv build"
+
+[tasks.build-image]
+description = "Build the jail image for the current host UID and GID"
+run = 'uv run python -c "from crew.image import ensure; print(ensure())"'
+
+[tasks.install]
+description = "Install crew onto PATH with uv tool"
+run = """
+#!/usr/bin/env bash
+set -euo pipefail
+uv tool install --force .
+if ! command -v crew >/dev/null 2>&1; then
+  uv tool update-shell
+  echo "Restart your shell or add $(uv tool dir --bin) to PATH."
+fi
+"""
+
+[tasks.uninstall]
+description = "Remove the installed crew CLI"
+run = "uv tool uninstall crew"
+
+[tasks.clean]
+description = "Remove local build artifacts"
+run = "rm -rf build dist src/*.egg-info"

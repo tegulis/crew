@@ -1,0 +1,60 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+
+  // Context `default`: every model through OpenRouter. The package owns this file and replaces it with each
+  // version. A context of your own is a copy under another name: it stays.
+  // Key file: ~/.crew/keys/default.env with OPENROUTER_API_KEY. GH_TOKEN is optional.
+  "providers": {
+    "openrouter": { "env": ["OPENROUTER_API_KEY"] }
+  },
+
+  // This file is the system config of the jail: a repository's opencode.json cannot bring another provider back.
+  "policies": [
+    { "action": "provider.use", "resource": "*", "effect": "deny" },
+    { "action": "provider.use", "resource": "openrouter", "effect": "allow" }
+  ],
+
+  // What a session uses before an agent's own model applies.
+  "model": "openrouter/z-ai/glm-5.3",
+
+  // One model per agent the harness declares, and nothing else: prompts and permissions are the harness's.
+  // The launcher refuses a context that leaves an agent out. `"disabled": true` takes one out on purpose.
+  "agents": {
+    // `lead` is of the standard tier. `maintain` uses the same model.
+    "lead":     { "model": "openrouter/z-ai/glm-5.3" },
+    "maintain": { "model": "openrouter/z-ai/glm-5.3" },
+
+    // OpenCode names sessions with this agent.
+    "title":    { "model": "openrouter/deepseek/deepseek-v4.1-flash-1017" },
+
+    // <role>-<tier>-<lab>. The letter is the lab: d DeepSeek, z Z-AI, m MiniMax, on the frontier tier Moonshot.
+    // Within a tier the three letters are three labs, and the roles of one letter share its model.
+    // The frontier tier has no judge.
+    "worker-fast-d":         { "model": "openrouter/deepseek/deepseek-v4.1-flash-1017" },
+    "reviewer-fast-d":       { "model": "openrouter/deepseek/deepseek-v4.1-flash-1017" },
+    "judge-fast-d":          { "model": "openrouter/deepseek/deepseek-v4.1-flash-1017" },
+    "worker-fast-z":         { "model": "openrouter/z-ai/glm-5.3-flash" },
+    "reviewer-fast-z":       { "model": "openrouter/z-ai/glm-5.3-flash" },
+    "judge-fast-z":          { "model": "openrouter/z-ai/glm-5.3-flash" },
+    "worker-fast-m":         { "model": "openrouter/minimax/minimax-m3.1-flash" },
+    "reviewer-fast-m":       { "model": "openrouter/minimax/minimax-m3.1-flash" },
+    "judge-fast-m":          { "model": "openrouter/minimax/minimax-m3.1-flash" },
+
+    "worker-standard-d":     { "model": "openrouter/deepseek/deepseek-v4-pro" },
+    "reviewer-standard-d":   { "model": "openrouter/deepseek/deepseek-v4-pro" },
+    "judge-standard-d":      { "model": "openrouter/deepseek/deepseek-v4-pro" },
+    "worker-standard-z":     { "model": "openrouter/z-ai/glm-5.3" },
+    "reviewer-standard-z":   { "model": "openrouter/z-ai/glm-5.3" },
+    "judge-standard-z":      { "model": "openrouter/z-ai/glm-5.3" },
+    "worker-standard-m":     { "model": "openrouter/minimax/minimax-m3" },
+    "reviewer-standard-m":   { "model": "openrouter/minimax/minimax-m3" },
+    "judge-standard-m":      { "model": "openrouter/minimax/minimax-m3" },
+
+    "worker-frontier-d":     { "model": "openrouter/deepseek/deepseek-v4-pro-0813" },
+    "reviewer-frontier-d":   { "model": "openrouter/deepseek/deepseek-v4-pro-0813" },
+    "worker-frontier-z":     { "model": "openrouter/z-ai/glm-5.4" },
+    "reviewer-frontier-z":   { "model": "openrouter/z-ai/glm-5.4" },
+    "worker-frontier-m":     { "model": "openrouter/moonshotai/kimi-k3.1-pro" },
+    "reviewer-frontier-m":   { "model": "openrouter/moonshotai/kimi-k3.1-pro" }
+  }
+}

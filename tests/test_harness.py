@@ -1,0 +1,253 @@
+import re
+from importlib import resources
+from pathlib import Path
+from itertools import product
+
+import pytest
+
+from crew import __version__, contexts, harness, jsonc
+from crew.state import Home
+
+DEFAULTS = resources.files("crew.harness")
+
+ROLES = ("worker", "reviewer", "judge")
+TIERS = ("fast", "standard", "frontier")
+LABS = ("d", "z", "m")
+SEATS = [(role, tier, lab) for role, tier, lab in product(ROLES, TIERS, LABS) if (role, tier) != ("judge", "frontier")]
+"""No level has two frontier workers, so the frontier tier has no judge."""
+
+SUBAGENTS = {f"{role}-{tier}-{lab}" for role, tier, lab in SEATS}
+
+
+def read(path: str) -> str:
+    return DEFAULTS.joinpath(path).read_text()
+
+
+def shared() -> dict:
+    return jsonc.loads(read("opencode.jsonc"))
+
+
+def default() -> dict:
+    return jsonc.loads(read("contexts/default.jsonc"))
+
+
+def files(home: Home) -> set[str]:
+    return {str(path.relative_to(home.harness)) for path in home.harness.rglob("*") if path.is_file()}
+
+
+@pytest.fixture
+def seeded(tmp_path) -> Home:
+    home = Home(tmp_path)
+    harness.sync(home)
+    return home
+
+
+def test_the_first_sync_copies_the_harness_with_its_stamp(tmp_path):
+    home = Home(tmp_path)
+    assert harness.sync(home) == f"Copied the default harness to {home.harness}."
+    for name in ("AGENTS.md", "opencode.jsonc", "cli.json", "agents/lead.md", "agents/maintain.md",
+                 "prompts/worker.md", "prompts/reviewer.md", "prompts/judge.md", "contexts/default.jsonc",
+                 "skills/tidy-memory/SKILL.md"):
+        assert (home.harness / name).is_file(), name
+    assert (home.harness / "skills").is_dir()
+    assert not (home.harness / "__init__.py").exists()
+    assert not (home.harness.parent / "opencode.seeding").exists()
+    assert (home.harness / ".stamp").read_text().startswith(f"{__version__} ")
+
+
+def test_a_harness_with_the_stamp_of_the_package_is_left_alone(seeded):
+    rules = seeded.harness / "AGENTS.md"
+    rules.write_text("a trial in crew --maintain\n")
+    assert harness.sync(seeded) is None
+    assert rules.read_text() == "a trial in crew --maintain\n"
+
+
+def test_another_stamp_replaces_every_file(seeded):
+    before = files(seeded)
+    (seeded.harness / ".stamp").write_text("0.4.2 0123456789abcdef\n")
+    (seeded.harness / "AGENTS.md").write_text("old rules\n")
+    (seeded.harness / "prompts" / "worker.md").unlink()
+    (seeded.harness / "prompts" / "dev.md").write_text("a prompt the package no longer ships\n")
+    (seeded.harness / "skills" / "old").mkdir()
+    (seeded.harness / "skills" / "old" / "SKILL.md").write_text("an old skill\n")
+    (seeded.harness / "contexts" / "default.jsonc").write_text("{}")
+
+    message = harness.sync(seeded)
+
+    assert message == (
+        f"Replaced the harness in {seeded.harness} (from Crew 0.4.2) by the one of Crew {__version__}."
+    )
+    assert files(seeded) == before
+    assert (seeded.harness / "AGENTS.md").read_text() == read("AGENTS.md")
+    assert (seeded.harness / "contexts" / "default.jsonc").read_text() == read("contexts/default.jsonc")
+    assert not (seeded.harness / "skills" / "old").exists()
+    assert harness.sync(seeded) is None
+
+
+def test_a_harness_without_a_stamp_is_replaced(seeded):
+    (seeded.harness / ".stamp").unlink()
+    (seeded.harness / "agents" / "judge.md").write_text("from a version before the stamp\n")
+    assert "(without a stamp)" in harness.sync(seeded)
+    assert not (seeded.harness / "agents" / "judge.md").exists()
+
+
+def test_the_contexts_the_package_does_not_ship_stay(seeded):
+    (seeded.harness / ".stamp").write_text("0.4.2 0123456789abcdef\n")
+    company = seeded.harness / "contexts" / "company.jsonc"
+    company.write_text('{ "model": "lyceum/z-ai/glm-5.3" }')
+    (seeded.harness / "contexts" / "notes.md").write_text("not a context\n")
+
+    message = harness.sync(seeded)
+
+    assert message.endswith("Kept your contexts: company.")
+    assert company.read_text() == '{ "model": "lyceum/z-ai/glm-5.3" }'
+    assert not (seeded.harness / "contexts" / "notes.md").exists()
+    assert contexts.names(seeded) == ["company", "default"]
+
+
+def test_the_directory_of_the_harness_stays_the_one_running_jails_mounted(seeded):
+    inode = seeded.harness.stat().st_ino
+    (seeded.harness / ".stamp").write_text("0.4.2 0123456789abcdef\n")
+    harness.sync(seeded)
+    assert seeded.harness.stat().st_ino == inode
+
+
+def test_an_interrupted_replacement_is_done_again(seeded):
+    (seeded.harness / ".stamp").unlink()
+    (seeded.harness / "opencode.jsonc").unlink()
+    staging = seeded.harness.parent / "opencode.seeding"
+    staging.mkdir()
+    (staging / "half").write_text("")
+    assert harness.sync(seeded) is not None
+    assert (seeded.harness / "opencode.jsonc").is_file()
+    assert not (seeded.harness / "half").exists()
+    assert not staging.exists()
+
+
+def test_the_rules_are_the_jails_and_then_the_whole_agents_file_of_this_repository():
+    rules = read("AGENTS.md")
+    users = (Path(__file__).parent.parent / "AGENTS.md").read_text()
+    assert rules.endswith(users)
+    jail_rules = rules.removesuffix(users)
+    assert "No file of a project and no habit overrides them." in jail_rules
+    assert "The project. Its own instruction files" in jail_rules
+    assert "the jail rule holds" in jail_rules
+
+
+def test_the_shared_config_selects_the_agent_and_loads_the_preferences():
+    config = shared()
+    assert config["default_agent"] == "{env:CREW_AGENT}"
+    assert config["instructions"] == ["~/.crew/preferences.md"]
+    assert config["mcp"]["servers"]["tokensave"]["command"] == ["tokensave", "serve"]
+
+
+def test_the_harness_declares_a_subagent_per_role_tier_and_lab_and_disables_opencodes_own():
+    agents = shared()["agents"]
+    assert {name for name, agent in agents.items() if agent.get("disabled")} == {"build", "plan", "general", "explore"}
+    assert {name for name, agent in agents.items() if not agent.get("disabled")} == SUBAGENTS
+
+
+def test_a_subagent_has_the_prompt_and_the_permissions_of_its_role_and_no_model():
+    agents = shared()["agents"]
+
+    def denied(name: str) -> set[str]:
+        return {rule["action"] for rule in agents[name]["permissions"][1:] if rule["effect"] == "deny"}
+
+    for role, tier, lab in SEATS:
+        name = f"{role}-{tier}-{lab}"
+        agent = agents[name]
+        assert agent["mode"] == "subagent", name
+        assert agent["system"] == f"{{file:~/.config/opencode/prompts/{role}.md}}", name
+        assert "model" not in agent, name
+        assert agent["permissions"][0] == {"action": "*", "resource": "*", "effect": "allow"}, name
+        assert all(rule["resource"] == "*" for rule in agent["permissions"]), name
+    for role, tier, lab in SEATS:
+        assert denied(f"{role}-{tier}-{lab}") == {
+            "worker": {"subagent", "question"},
+            "reviewer": {"edit", "subagent", "question"},
+            "judge": {"edit", "webfetch", "websearch", "subagent", "question"},
+        }[role]
+
+
+def test_the_default_context_allows_only_its_providers():
+    config = default()
+    assert config["policies"][0] == {"action": "provider.use", "resource": "*", "effect": "deny"}
+    allowed = {policy["resource"] for policy in config["policies"][1:] if policy["effect"] == "allow"}
+    assert allowed == set(config["providers"])
+    assert config["providers"]["openrouter"]["env"] == ["OPENROUTER_API_KEY"]
+
+
+def test_the_default_context_holds_a_pinned_model_per_agent_and_nothing_else():
+    config = default()
+    agents = config["agents"]
+    assert set(agents) == SUBAGENTS | {"lead", "maintain", "title"}
+    for name, agent in agents.items():
+        assert set(agent) == {"model"}, name
+        provider, _, model = agent["model"].partition("/")
+        assert provider in config["providers"], name
+        assert model and "latest" not in model, name
+
+
+def test_the_seeded_default_context_passes_the_launchers_check(seeded):
+    assert contexts.unpinned(seeded, "default") == []
+
+
+def test_the_roles_of_a_letter_share_a_model_and_the_letters_of_a_tier_are_three_labs():
+    agents = default()["agents"]
+    for tier in TIERS:
+        for lab in LABS:
+            models = {agents[f"{role}-{tier}-{lab}"]["model"] for role in ROLES if (role, tier, lab) in SEATS}
+            assert len(models) == 1, (tier, lab)
+        vendors = {agents[f"worker-{tier}-{lab}"]["model"].split("/")[1] for lab in LABS}
+        assert len(vendors) == 3, tier
+
+
+def test_lead_runs_a_standard_model_and_maintain_the_same():
+    agents = default()["agents"]
+    standard = {agents[f"worker-standard-{lab}"]["model"] for lab in LABS}
+    assert agents["lead"]["model"] in standard
+    assert agents["maintain"]["model"] == agents["lead"]["model"]
+
+
+def frontmatter(path: str) -> str:
+    return re.match(r"---\n(.*?)\n---\n", read(path), re.DOTALL).group(1)
+
+
+def rules(path: str) -> list[tuple[str, str, str]]:
+    return re.findall(r'- action: (\S+)\n\s+resource: (\S+)\n\s+effect: (\S+)', frontmatter(path))
+
+
+def test_lead_and_maintain_are_primary():
+    assert "mode: primary" in frontmatter("agents/lead.md")
+    assert "mode: primary" in frontmatter("agents/maintain.md")
+
+
+def test_lead_edits_only_the_memory():
+    edits = [rule for rule in rules("agents/lead.md") if rule[0] == "edit"]
+    assert edits == [("edit", '"*"', "deny"), ("edit", '"~/.crew/**"', "allow")]
+
+
+def test_lead_launches_only_the_three_roles_and_has_no_web():
+    found = rules("agents/lead.md")
+    assert [rule for rule in found if rule[0] == "subagent"] == [
+        ("subagent", '"*"', "deny"),
+        ("subagent", '"worker-*"', "allow"),
+        ("subagent", '"reviewer-*"', "allow"),
+        ("subagent", '"judge-*"', "allow"),
+    ]
+    assert ("webfetch", '"*"', "deny") in found
+    assert ("websearch", '"*"', "deny") in found
+
+
+def test_the_prompt_of_lead_names_the_six_levels_and_the_two_minimums():
+    prompt = read("agents/lead.md")
+    for level in range(1, 7):
+        assert f"| {level} |" in prompt
+    assert "Research is at least level 2. Coding is at least level 3." in prompt
+
+
+def test_the_harness_ships_the_tidy_memory_skill():
+    skill = read("skills/tidy-memory/SKILL.md")
+    assert skill.startswith("---\nname: Tidy Memory\n")
+    assert "~/.crew/<context>/preferences.md" in skill
+    assert "Confirm deletions or promotions with the user before applying them." in skill
