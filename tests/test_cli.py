@@ -294,6 +294,36 @@ def test_a_directory_that_does_not_exist_is_a_usage_error(host, tmp_path):
     assert host.crew(tmp_path / "nowhere").returncode == 2
 
 
+@pytest.mark.parametrize("refused", ["/", "the home directory", "above the home directory"])
+def test_a_directory_that_holds_the_users_files_starts_nothing(host, refused):
+    directory = {"/": "/", "the home directory": host.user_home, "above the home directory": host.user_home.parent}
+    result = host.crew(directory[refused])
+    assert result.returncode == 1
+    assert "cannot be a project" in result.stderr
+    assert not host.home.root.exists()
+    assert host.docker.calls() == []
+
+
+def test_the_current_directory_is_checked_too(host):
+    result = subprocess.run([sys.executable, "-m", "crew"], env=host.env, cwd=host.user_home, capture_output=True)
+    assert result.returncode == 1
+    assert b"cannot be a project" in result.stderr
+    assert not host.home.root.exists()
+
+
+@pytest.mark.parametrize("place", ["above", "inside"])
+def test_a_project_around_or_inside_crew_home_starts_nothing(host, tmp_path, place):
+    state = tmp_path / "state"
+    state.mkdir()
+    host.env["CREW_HOME"] = str(host.project / "state" if place == "above" else state)
+    inside = state / "wt"
+    inside.mkdir()
+    result = host.crew(host.project if place == "above" else inside)
+    assert result.returncode == 1
+    assert "Crew's state" in result.stderr
+    assert host.docker.calls() == []
+
+
 def test_version(host):
     assert host.crew("--version").stdout.strip() == f"crew, version {__version__}"
 

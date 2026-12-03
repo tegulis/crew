@@ -91,6 +91,9 @@ Python with Click, installed as the command `crew`. It needs Docker and Git on t
 | `crew --shell …` | The same jail with `bash` in place of OpenCode |
 | `crew --version` | Print the version of the installed package and exit |
 
+- **Project directory.** The launch stops, before anything is written, when the project is `/`, the home directory
+  or a directory above it, or lies above or inside `CREW_HOME`: its jail would write the user's files, or the keys,
+  the harness and the memory of every context.
 - **Harness.** The package owns the harness. The copy in `~/.crew/shared/opencode/` carries a stamp: the version of
   Crew and a digest of the packaged files. When the stamp differs from the package, the launcher replaces the whole
   copy without asking: new files arrive, old files go, edits are lost. Only the context files the package does not
@@ -282,6 +285,7 @@ states what was and was not run.
     and its root `AGENTS.md` is loaded.
 14. No agent changes a file through TokenSave.
 15. A context that does not parse stops the launch, and offers a running jail no provider.
+16. `crew` in `/`, in the home directory, above it, or above or inside `CREW_HOME` starts no jail.
 
 ## 10. Open items
 

@@ -5,7 +5,7 @@ from pathlib import Path
 
 import click
 
-from crew import __version__, contexts, docker, harness, image, jail
+from crew import __version__, contexts, docker, harness, image, jail, project
 from crew.errors import CrewError
 from crew.state import Home, slug
 
@@ -25,23 +25,26 @@ from crew.state import Home, slug
 def main(requested: str | None, maintain: bool, shell: bool, directory: Path | None) -> None:
     """Start the jail of the project in DIRECTORY, by default the current directory, and OpenCode in it."""
     home = Home.default()
+    if maintain and directory is not None:
+        raise click.UsageError("--maintain mounts no project: it takes no directory.")
+    if not maintain:
+        # A directory that cannot be a project stops the launch before anything is written.
+        directory = (directory or Path.cwd()).resolve()
+        project.require_mountable(home, directory)
     done = harness.sync(home)
     if done:
         click.echo(done, err=True)
 
     if maintain:
-        if directory is not None:
-            raise click.UsageError("--maintain mounts no project: it takes no directory.")
         context = _maintain_context(home, requested)
         contexts.require_models(home, context)
         cell = jail.maintain_jail(home, context, contexts.key_file(home, context))
         occupied = f"A maintain session already runs as the container {cell.name}."
     else:
-        project = (directory or Path.cwd()).resolve()
-        context = _project_context(home, project, requested)
+        context = _project_context(home, directory, requested)
         contexts.require_models(home, context)
-        cell = jail.project_jail(home, project, context, contexts.key_file(home, context))
-        occupied = f"The jail of {project} already runs as the container {cell.name}."
+        cell = jail.project_jail(home, directory, context, contexts.key_file(home, context))
+        occupied = f"The jail of {directory} already runs as the container {cell.name}."
 
     if docker.succeeds("container", "inspect", cell.name):
         raise CrewError(occupied)
