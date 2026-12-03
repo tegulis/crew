@@ -8,14 +8,14 @@ run = "uv sync"
 
 [tasks.test]
 description = "Run the test suite"
-run = "uv run pytest"
+run = "uv run python -m pytest"
 
 [tasks.check]
 description = "Run the test suite and validate the shipped JSONC configs"
 run = """
 #!/usr/bin/env bash
 set -euo pipefail
-uv run pytest
+uv run python -m pytest
 uv run python - <<'PYTHON'
 from pathlib import Path
 

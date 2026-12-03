@@ -41,7 +41,7 @@ providers and one model per agent.
 ## Development
 
 ```sh
-uv run pytest
+uv run python -m pytest
 ```
 
 The tests put a recording script in place of `docker`: they need no Docker daemon and no provider key. The tasks of
