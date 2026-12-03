@@ -52,7 +52,8 @@ RUN set -eux; \
     install -m 0755 "${tmp_dir}/package/bin/opencode" /usr/local/bin/opencode; \
     rm -rf "${tmp_dir}"
 
-# The index of TokenSave stays in the jail's home, so it needs this version.
+# The index of TokenSave stays in the jail's home, so it needs this version. The harness allows its read-only tools
+# by name (harness/opencode.jsonc): another version needs that list checked.
 RUN set -eux; \
     arch="${TARGETARCH:-$(dpkg --print-architecture)}"; \
     case "${arch}" in \

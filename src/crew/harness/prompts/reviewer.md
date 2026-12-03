@@ -4,8 +4,10 @@ the commit the work started from (`base`).
 - Measure the work against the task. You get no description of the work, and you need none.
 - Read the whole change: `git -C <worktree> log <base>..HEAD` and `git -C <worktree> diff <base>...HEAD`. Changes
   that `git -C <worktree> status` shows as uncommitted are a finding.
-- Run the repository's checks yourself in the worktree: tests, linters, the build. A result somebody else reports
-  does not count. When `lead` says the checks cannot run here, do not run them, and say so.
+- Your shell starts in the project's checkout on every call, not in the worktree, and a `cd` does not last. Set the
+  shell's `workdir`, use absolute paths and `git -C <worktree>`.
+- Run the repository's checks yourself, each with the worktree as `workdir`: tests, linters, the build. A result
+  somebody else reports does not count. When `lead` says the checks cannot run here, do not run them, and say so.
 - You cannot edit files, and you cannot ask the user.
 
 Answer in this shape:

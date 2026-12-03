@@ -150,6 +150,27 @@ def test_the_shared_config_allows_no_mcp_server_but_tokensave():
     assert statements(shared(), "mcp.use") == [("*", "deny"), ("tokensave", "allow")]
 
 
+def test_every_tokensave_tool_is_denied_and_read_tools_are_allowed_by_name():
+    first, *allowed = statements(shared(), "tool.use")
+    assert first == ("tokensave_*", "deny")
+    assert all(effect == "allow" for _, effect in allowed)
+    names = {re.fullmatch(r"tokensave_(tokensave_[a-z_]+):\*", resource).group(1) for resource, _ in allowed}
+    assert {"tokensave_context", "tokensave_search", "tokensave_read", "tokensave_more"} <= names
+    writing = {
+        "str_replace", "multi_str_replace", "insert_at", "insert_at_symbol", "replace_lines", "replace_symbol",
+        "delete_symbol", "create_file", "rename", "ast_grep_rewrite", "diagnostics", "run_affected_tests",
+        "record_decision", "record_code_area", "session_start", "session_end", "vuln_reachability",
+    }
+    assert not names & {f"tokensave_{name}" for name in writing}
+
+
+@pytest.mark.parametrize("role", ROLES)
+def test_a_role_that_works_in_a_worktree_is_told_where_its_shell_starts(role):
+    prompt = " ".join(read(f"prompts/{role}.md").split())
+    assert "Your shell starts in the project's checkout on every call" in prompt
+    assert "`workdir`" in prompt
+
+
 def test_the_harness_declares_a_subagent_per_role_tier_and_lab_and_disables_opencodes_own():
     agents = shared()["agents"]
     assert {name for name, agent in agents.items() if agent.get("disabled")} == {"build", "plan", "general", "explore"}

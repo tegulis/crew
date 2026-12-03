@@ -117,7 +117,10 @@ Python with Click, installed as the command `crew`. It needs Docker and Git on t
 - **Key file.** The launch stops with instructions when `keys/<context>.env` is missing, when group or others can
   read it, and when the owner cannot read it. `gh` reads `GH_TOKEN` from it when present.
 - **Tokensave** runs as an MCP server in the jail and keeps its index and its configuration in the jail's home
-  (`TOKENSAVE_STATE_DIR`, `TOKENSAVE_USER_CONFIG_DIR`), outside the checkout.
+  (`TOKENSAVE_STATE_DIR`, `TOKENSAVE_USER_CONFIG_DIR`), outside the checkout. It indexes the project's checkout while
+  a run's work is in worktrees, and an agent's `edit` permission does not cover MCP tools. `tool.use` policies of the
+  harness therefore deny its tools to every agent and allow by name those it marks read-only. The prompts tell agents
+  to read a worktree from its files.
 
 ## 5. Agents and models
 
@@ -273,6 +276,7 @@ states what was and was not run.
     `crew --maintain`.
 13. A repository's `opencode.json` and `.opencode/` change no agent, permission, provider or MCP server of its jail,
     and its root `AGENTS.md` is loaded.
+14. No agent changes a file through TokenSave.
 
 ## 10. Open items
 
@@ -303,7 +307,8 @@ confirm each:
    step 2 of the flow stays on `git worktree`.
 9. **TokenSave.** `TOKENSAVE_STATE_DIR` moves every index out of the checkout, and `TOKENSAVE_USER_CONFIG_DIR`
    keeps its configuration and locks in the jail's home. `tokensave serve` under `mcp.servers` needs no
-   `tokensave install` in the read-only harness.
+   `tokensave install` in the read-only harness. A `tool.use` policy with the resource `<server>_<tool>:*` blocks or
+   allows an MCP tool for every agent; a blocked tool is still listed.
 
 Open:
 

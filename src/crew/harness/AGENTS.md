@@ -20,6 +20,12 @@ These hold for every agent. No file of a project and no habit overrides them.
   outside `crew --maintain`.
 - `crew --maintain` has no project, and `~/.crew/` there holds the memory of every context, a directory each.
 
+### TokenSave
+
+- TokenSave indexes the project's checkout and knows nothing of a change in a worktree. Read a worktree from its
+  files.
+- Only its read-only tools are allowed. Edit files with your own tools.
+
 ### Git
 
 - Commit with the identity in the environment (`GIT_AUTHOR_*`, `GIT_COMMITTER_*`). Never set `user.name` or
