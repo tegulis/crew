@@ -150,6 +150,14 @@ def test_the_shared_config_allows_no_mcp_server_but_tokensave():
     assert statements(shared(), "mcp.use") == [("*", "deny"), ("tokensave", "allow")]
 
 
+def test_the_shared_config_denies_every_provider():
+    assert statements(shared(), "provider.use") == [("*", "deny")]
+
+
+def test_the_shipped_configs_pass_the_launchers_validation(seeded):
+    contexts.require_models(seeded, "default")
+
+
 def test_every_tokensave_tool_is_denied_and_read_tools_are_allowed_by_name():
     first, *allowed = statements(shared(), "tool.use")
     assert first == ("tokensave_*", "deny")

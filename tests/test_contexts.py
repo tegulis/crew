@@ -107,6 +107,9 @@ def test_a_key_file_that_is_a_directory_stops(home):
     assert "is not a file" in error.value.message
 
 
+PROVIDERS = '"providers": { "p": {} }, '
+
+
 def declare(home, shared: str, context: str) -> None:
     """A harness that declares `lead` as a file and subagents in its config, and a context config."""
     (home.harness / "agents").mkdir()
@@ -115,11 +118,16 @@ def declare(home, shared: str, context: str) -> None:
     home.context_config("default").write_text(context)
 
 
+def context(agents: str) -> str:
+    """A context config with the provider `p` and these agents."""
+    return "{ " + PROVIDERS + '"agents": ' + agents + " }"
+
+
 def test_a_context_that_gives_every_agent_a_model_has_none_unpinned(home):
     declare(
         home,
         '{ "agents": { "build": { "disabled": true }, "worker-fast-d": { "mode": "subagent" } } }',
-        '{ "agents": { "lead": { "model": "p/m" }, "worker-fast-d": { "model": "p/n" }, "title": { "model": "p/o" } } }',
+        context('{ "lead": { "model": "p/m" }, "worker-fast-d": { "model": "p/n" }, "title": { "model": "p/o" } }'),
     )
     assert contexts.unpinned(home, "default") == []
     contexts.require_models(home, "default")
@@ -129,7 +137,7 @@ def test_an_agent_without_a_model_stops_the_launch(home):
     declare(
         home,
         '{ "agents": { "worker-fast-d": { "mode": "subagent" }, "judge-fast-d": { "mode": "subagent" } } }',
-        '{ "agents": { "worker-fast-d": { "model": "p/n" } } }',
+        context('{ "worker-fast-d": { "model": "p/n" } }'),
     )
     assert contexts.unpinned(home, "default") == ["judge-fast-d", "lead"]
     with pytest.raises(CrewError) as error:
@@ -142,11 +150,78 @@ def test_a_context_takes_an_agent_out_by_disabling_it(home):
     declare(
         home,
         '{ "agents": { "worker-frontier-m": { "mode": "subagent" } } }',
-        '{ "agents": { "lead": { "model": "p/m" }, "worker-frontier-m": { "disabled": true } } }',
+        context('{ "lead": { "model": "p/m" }, "worker-frontier-m": { "disabled": true } }'),
     )
     assert contexts.unpinned(home, "default") == []
 
 
-def test_a_config_that_cannot_be_read_is_left_to_opencode(home):
-    declare(home, "{ broken", "{}")
-    assert contexts.unpinned(home, "default") == []
+def test_an_agent_that_is_not_disabled_needs_a_model(home):
+    declare(home, "{}", context('{ "lead": { "disabled": false } }'))
+    assert contexts.unpinned(home, "default") == ["lead"]
+
+
+@pytest.mark.parametrize(
+    "shared, own, broken",
+    [
+        ("{ broken", "{}", "opencode.jsonc"),
+        ("{}", '{ "model": "p/m }', "contexts/default.jsonc"),
+        ("{}", "[]", "contexts/default.jsonc"),
+    ],
+)
+def test_a_config_that_does_not_parse_stops_the_launch(home, shared, own, broken):
+    declare(home, shared, own)
+    with pytest.raises(CrewError) as error:
+        contexts.require_models(home, "default")
+    assert f"{home.harness / broken} is broken" in error.value.message
+
+
+@pytest.mark.parametrize("missing", ["opencode.jsonc", "contexts/default.jsonc"])
+def test_a_missing_config_stops_the_launch(home, missing):
+    declare(home, "{}", "{}")
+    (home.harness / missing).unlink()
+    with pytest.raises(CrewError) as error:
+        contexts.require_models(home, "default")
+    assert "The file is missing." in error.value.message
+
+
+@pytest.mark.parametrize(
+    "own, problem",
+    [
+        ('{ "model": 5 }', 'model is not a "provider/model": 5'),
+        ('{ "providers": { "p": {} }, "model": "m" }', 'model is not a "provider/model": "m"'),
+        (context('{ "lead": { "model": 5 } }'), 'agents.lead.model is not a "provider/model": 5'),
+        (context('{ "lead": { "model": "p/" } }'), 'agents.lead.model is not a "provider/model"'),
+        (context('{ "lead": { "model": "q/m" } }'), 'names the provider "q", which "providers" does not list'),
+        (context('{ "lead": { "model": "p/m" }, "title": { "model": ["p/m"] } }'), "agents.title.model is not"),
+        (context('{ "lead": { "model": "p/m", "disabled": "yes" } }'), "agents.lead.disabled is neither"),
+        (context('{ "lead": "p/m" }'), "agents.lead is not an object."),
+        ('{ "agents": [] }', '"agents" is not an object.'),
+        ('{ "providers": [] }', '"providers" is not an object.'),
+        ('{ "policies": {} }', '"policies" is not a list.'),
+    ],
+)
+def test_a_context_that_does_not_validate_stops_the_launch(home, own, problem):
+    declare(home, "{}", own)
+    with pytest.raises(CrewError) as error:
+        contexts.require_models(home, "default")
+    assert problem in error.value.message
+
+
+@pytest.mark.parametrize(
+    "statement",
+    [
+        '"deny"',
+        '{ "action": "provider.use", "resource": "*", "effect": "denny" }',
+        '{ "action": "provider.us", "resource": "*", "effect": "deny" }',
+        '{ "action": "provider.use", "resource": "", "effect": "deny" }',
+        '{ "action": "provider.use", "effect": "deny" }',
+        '{ "action": ["provider.use"], "resource": "*", "effect": "deny" }',
+    ],
+)
+@pytest.mark.parametrize("where", ["shared", "context"])
+def test_a_malformed_policy_statement_stops_the_launch(home, where, statement):
+    config = '{ "policies": [ ' + statement + " ] }"
+    declare(home, *((config, "{}") if where == "shared" else ("{}", config)))
+    with pytest.raises(CrewError) as error:
+        contexts.require_models(home, "default")
+    assert "policies[0] is not a statement" in error.value.message

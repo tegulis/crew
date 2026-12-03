@@ -55,8 +55,9 @@ JAIL (one per project; user `crew` with host uid)
   sharing it, both run whichever harness was installed last.
 - **Context** = one key file + one model config + one memory directory. A context exists when
   `contexts/<context>.jsonc` exists. The package ships one, `default`; any other is yours. A provider whose key is
-  not in the context's key file cannot be used from that jail. The context config additionally sets a `provider.use`
-  policy.
+  not in the context's key file cannot be used from that jail. A `provider.use` policy of the harness denies every
+  provider and the context's allows its own: when OpenCode drops a context it cannot read, as a running jail would
+  with a file broken meanwhile, no provider is left.
 - **The harness declares the agents, a context gives them models.** `opencode.jsonc` declares every subagent of §5
   with its prompt and permissions. A context config holds the providers, the policy and one model per agent, and
   nothing else: a context of yours stays valid when a prompt or a permission changes. OpenCode merges the two.
@@ -94,8 +95,11 @@ Python with Click, installed as the command `crew`. It needs Docker and Git on t
   Crew and a digest of the packaged files. When the stamp differs from the package, the launcher replaces the whole
   copy without asking: new files arrive, old files go, edits are lost. Only the context files the package does not
   ship stay. A change that should last is made in the Crew repository.
-- **Context check.** The launch stops when the context gives no model to an agent the harness declares. A context
-  takes an agent out with `"disabled": true`.
+- **Context check.** OpenCode goes on without a config it cannot parse and without a statement or a model it does
+  not accept. So the launch stops when the harness's `opencode.jsonc` or the context's config is missing or does not
+  parse, when a policy statement is not well formed, when a `model` is not a `provider/model` of the context's
+  `providers`, and when the context gives no model to an agent the harness declares. A context takes an agent out
+  with `"disabled": true`.
 - **Context names.** A context name is a file name: it starts with a letter or a digit and holds only letters,
   digits, dots, underscores and dashes, and it is never `..`. The launch stops when `--context` names anything else.
   A binding that holds a name the harness cannot use, or one it no longer defines, stops with the instructions of a
@@ -277,6 +281,7 @@ states what was and was not run.
 13. A repository's `opencode.json` and `.opencode/` change no agent, permission, provider or MCP server of its jail,
     and its root `AGENTS.md` is loaded.
 14. No agent changes a file through TokenSave.
+15. A context that does not parse stops the launch, and offers a running jail no provider.
 
 ## 10. Open items
 

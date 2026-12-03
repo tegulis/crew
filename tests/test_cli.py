@@ -326,11 +326,23 @@ def test_a_context_written_for_other_agents_stops_the_launch(host):
     host.crew(host.project)
     host.add_context("company")
     (host.home.harness / "contexts" / "company.jsonc").write_text(
-        '{ "agents": { "lead": { "model": "p/m" }, "dev-a": { "model": "p/n" } } }'
+        '{ "providers": { "p": {} }, "agents": { "lead": { "model": "p/m" }, "dev-a": { "model": "p/n" } } }'
     )
     result = host.crew("--context", "company", host.project)
     assert result.returncode == 1
     assert 'The context "company" gives no model to 25 of the harness\'s agents' in result.stderr
+    assert host.docker.calls() == []
+
+
+def test_a_context_that_does_not_parse_starts_nothing(host):
+    host.crew(host.project)
+    host.add_context("company")
+    path = host.home.harness / "contexts" / "company.jsonc"
+    path.write_text(path.read_text().replace('"openrouter/z-ai/glm-5.3",', '"openrouter/z-ai/glm-5.3,', 1))
+    for arguments in (["--context", "company", host.project], ["--maintain", "--context", "company"]):
+        result = host.crew(*arguments)
+        assert result.returncode == 1
+        assert f"{path} is broken" in result.stderr
     assert host.docker.calls() == []
 
 

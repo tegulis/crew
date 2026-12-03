@@ -8,7 +8,8 @@
     "openrouter": { "env": ["OPENROUTER_API_KEY"] }
   },
 
-  // This file ranks above the harness's config. The jail reads no config of a repository.
+  // This file ranks above the harness's config, which denies every provider. The jail reads no config of a
+  // repository.
   "policies": [
     { "action": "provider.use", "resource": "*", "effect": "deny" },
     { "action": "provider.use", "resource": "openrouter", "effect": "allow" }

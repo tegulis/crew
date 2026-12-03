@@ -19,7 +19,8 @@ The user asks for a change and you make it. A jail picks a change up with its ne
 - **A context of the user's** is a file `contexts/<name>.jsonc` under a name the package does not ship, copied from
   `contexts/default.jsonc`. It holds the providers, the policy and one `model` per agent, and nothing else. It must
   give a model to every agent `opencode.jsonc` declares, and to `lead` and `maintain`, or take the agent out with
-  `"disabled": true`: the launcher refuses the context otherwise. Its key file and its first use happen on the host.
+  `"disabled": true`. The launcher refuses a context that leaves one out, does not parse, holds a malformed policy
+  statement or names a model of a provider it does not list. Its key file and its first use happen on the host.
 - **Models.** An agent is `<role>-<tier>-<lab>`. The roles of one tier and letter share a model, and within a tier
   the three letters are three labs: the rules of `lead` rest on that. The frontier tier has no judge. A provider needs its `providers` entry, an
   `allow` in the policy and its key in the context's key file on the host.

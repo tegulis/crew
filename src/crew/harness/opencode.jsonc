@@ -15,6 +15,9 @@
   // The launcher links this file into /etc/opencode too, where its statements outrank the global layer.
   // A context's statements come after them.
   "policies": [
+    // A context allows its providers. One that OpenCode cannot read leaves none.
+    { "action": "provider.use", "resource": "*", "effect": "deny" },
+
     { "action": "mcp.use", "resource": "*", "effect": "deny" },
     { "action": "mcp.use", "resource": "tokensave", "effect": "allow" },
 
