@@ -31,6 +31,7 @@ def main(requested: str | None, maintain: bool, shell: bool, directory: Path | N
         # A directory that cannot be a project stops the launch before anything is written.
         directory = (directory or Path.cwd()).resolve()
         project.require_mountable(home, directory)
+        project.require_whole_repository(home, directory)
     done = harness.sync(home)
     if done:
         click.echo(done, err=True)

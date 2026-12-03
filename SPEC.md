@@ -94,6 +94,11 @@ Python with Click, installed as the command `crew`. It needs Docker and Git on t
 - **Project directory.** The launch stops, before anything is written, when the project is `/`, the home directory
   or a directory above it, or lies above or inside `CREW_HOME`: its jail would write the user's files, or the keys,
   the harness and the memory of every context.
+- **Place in a repository.** A project in a Git repository is the top of a checkout that holds it in the directory
+  `.git`: the jail mounts the project alone, and the read-only mounts of §3 lie in that directory. The launch stops on
+  a subdirectory, a linked worktree, a submodule, a bare repository, a `.git` that is a file or a link, and a
+  repository Git cannot read. It names the directory to start in when there is one. A directory in no repository
+  starts; its coding runs end at step 2 of §6.
 - **Harness.** The package owns the harness. The copy in `~/.crew/shared/opencode/` carries a stamp: the version of
   Crew and a digest of the packaged files. When the stamp differs from the package, the launcher replaces the whole
   copy without asking: new files arrive, old files go, edits are lost. Only the context files the package does not
@@ -286,6 +291,8 @@ states what was and was not run.
 14. No agent changes a file through TokenSave.
 15. A context that does not parse stops the launch, and offers a running jail no provider.
 16. `crew` in `/`, in the home directory, above it, or above or inside `CREW_HOME` starts no jail.
+17. `crew` in a subdirectory, a linked worktree or a bare repository starts no jail. In the first two it names the
+    directory to use.
 
 ## 10. Open items
 

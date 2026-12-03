@@ -29,7 +29,9 @@ instructions for the key file. It asks for the context only when there are sever
 its key file is `~/.crew/keys/default.env` with `OPENROUTER_API_KEY`. The next run builds the image, once per version
 of Crew, and starts the jail.
 
-`crew` refuses `/`, a directory that holds your home or Crew's state, and one inside Crew's state.
+The directory is the top of a checkout with a `.git` directory, or lies in no repository: `crew` refuses a
+subdirectory, a linked worktree and a bare repository. It also refuses `/`, a directory that holds your home or
+Crew's state, and one inside Crew's state.
 
 `lead` works in levels: it answers a simple question itself, gives research to a fast worker and a reviewer, and
 gives coding to two fast workers, their reviewers and a judge. Name a level or ask for more effort to go higher.

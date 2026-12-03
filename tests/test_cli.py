@@ -324,6 +324,16 @@ def test_a_project_around_or_inside_crew_home_starts_nothing(host, tmp_path, pla
     assert host.docker.calls() == []
 
 
+def test_a_subdirectory_of_a_repository_starts_nothing(host):
+    subprocess.run(["git", "init", "--quiet", str(host.project)], env=host.env, check=True)
+    (host.project / "service").mkdir()
+    result = host.crew(host.project / "service")
+    assert result.returncode == 1
+    assert f"Start crew in {host.project}" in result.stderr
+    assert not host.home.root.exists()
+    assert host.docker.calls() == []
+
+
 def test_version(host):
     assert host.crew("--version").stdout.strip() == f"crew, version {__version__}"
 

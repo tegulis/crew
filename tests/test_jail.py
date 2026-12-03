@@ -79,14 +79,6 @@ def test_a_directory_without_git_gets_no_git_mounts(home, tmp_path, git_config):
     assert not any(".git" in target for target in targets)
 
 
-def test_a_linked_worktree_as_project_gets_no_git_mounts(home, tmp_path, git_config):
-    linked = tmp_path / "linked"
-    linked.mkdir()
-    (linked / ".git").write_text("gitdir: /elsewhere/.git/worktrees/linked\n")
-    targets = mounts(jail.project_jail(home, linked, "default", key_file(home)))
-    assert not any(".git" in target for target in targets)
-
-
 def test_the_memory_of_the_context_is_ready(home, project):
     jail.project_jail(home, project, "default", key_file(home))
     memory = home.memory("default")
