@@ -252,6 +252,10 @@ states what was and was not run.
   are never present.
 - **`<project>` is mounted read-write.** Worktrees keep your checkout untouched in normal operation; a confused agent
   could still alter it. Push important work first.
+- **Git on the host may run code a jail left behind** in the checkout, in `.git` or in a run worktree. The read-only
+  `.git/config` and `.git/hooks` close only some of the ways: a `.git/commondir`, a repository or a submodule config
+  planted in the checkout or under `.git`, a `.git/hooks` that was missing at the launch, and the run worktrees stay
+  open.
 - **Memory is shared across projects within a context**, so one repository can plant misleading habits for the others
   in that context.
 - **Leftovers accumulate:** the run directories of rejected or crashed runs, the `crew-tmp` branches of every

@@ -121,7 +121,7 @@ def project_jail(home: Home, project: Path, context: str, key_file: Path) -> Jai
     mounts = [Mount(project, str(project))]
     git = project / ".git"
     if git.is_dir():
-        # A jail must not change what Git runs on the host: no new hook, no alias, no filter.
+        # Closes two ways to make Git on the host run code of the jail. Others stay open (SPEC.md §8).
         for protected in (git / "config", git / "hooks"):
             if protected.exists():
                 mounts.append(Mount(protected, str(protected), readonly=True))
