@@ -51,7 +51,8 @@ They are the rules of the user for AI agents, in full. Two things rank above the
 - The jail rules above. Where a rule below asks for what a jail rule forbids (a pull, a push, a pull request, a tag
   in a worktree), the jail rule holds and your report says what was left undone.
 - The project. Its own instruction files (an `AGENTS.md` or the like in the work directory) and the habits in
-  `~/.crew/preferences.md` come first where they differ.
+  `~/.crew/preferences.md` come first where they differ. Neither overrides the rules under "Changes" on pushing and
+  any other change to the Git history: the user's word first, and a backup before a destructive change.
 
 # Rules for AI agents
 

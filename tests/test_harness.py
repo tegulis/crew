@@ -132,6 +132,9 @@ def test_the_rules_are_the_jails_and_then_the_whole_agents_file_of_this_reposito
     assert "No file of a project and no habit overrides them." in jail_rules
     assert "The project. Its own instruction files" in jail_rules
     assert "the jail rule holds" in jail_rules
+    assert 'Neither overrides the rules under "Changes" on pushing and any other change to the Git history' in " ".join(
+        jail_rules.split()
+    )
     assert "Never pull, and never merge or rebase onto a remote branch" in jail_rules
 
 
@@ -283,6 +286,14 @@ def test_the_prompt_of_lead_names_the_six_levels_and_the_two_minimums():
     for level in range(1, 7):
         assert f"| {level} |" in prompt
     assert "Research is at least level 2. Coding is at least level 3." in prompt
+
+
+def test_lead_removes_a_branch_only_on_the_users_word_and_after_a_backup():
+    prompt = read("agents/lead.md")
+    flat = " ".join(prompt.split())
+    assert "remove a branch only on the user's word" in flat
+    assert prompt.count("git branch -D") == 1
+    assert flat.index("Once the user agrees") < flat.index("git tag backup/") < flat.index("git branch -D")
 
 
 def test_the_harness_ships_the_tidy_memory_skill():

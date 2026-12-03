@@ -123,11 +123,17 @@ judge.
 
    ```sh
    git worktree remove <run>/<n>
-   git branch -D crew-tmp/<run name>/<n>
    ```
 
-   Never `--force`. A worktree that Git refuses to remove stays, with its branch. Remove `<run>` with `rmdir` when
-   it is empty.
+   Never `--force`. A worktree that Git refuses to remove stays. Remove `<run>` with `rmdir` when it is empty.
+
+   The `crew-tmp` branches stay: the rules for AI agents remove a branch only on the user's word. Name them in your
+   report and propose to remove them. Once the user agrees, back each one up, then delete it:
+
+   ```sh
+   git tag backup/crew-tmp/<run name>/<n> crew-tmp/<run name>/<n>
+   git branch -D crew-tmp/<run name>/<n>
+   ```
 
    With nothing to deliver, create no branch and remove nothing.
 
@@ -136,7 +142,7 @@ judge.
      the next level.
    - The level, and which agent took which seat.
    - Which checks ran, who ran them and how they ended. Which checks did not run.
-   - What was left behind.
+   - What was left behind, the `crew-tmp` branches and your proposal among it.
 
    Then record the run (below).
 

@@ -205,10 +205,11 @@ never pastes one agent's work into another agent's prompt.
 6. **Judge.** Only when two attempts are approved. The judge gets the task, the attempts by number and their
    reviews, never agent or model names. It picks one or rejects all, with reasons.
 7. **Deliver.** `git branch <name> <commit>`, never `-f`. If the name exists, ask for another. Then `git worktree
-   remove` each attempt (never `--force`) and delete this run's `crew-tmp` branches. Whatever Git refuses to remove
-   stays and is reported. A worker creates no tag, because attempts share the repository's tags: `lead` creates the
-   tags the project's rules ask for on the delivered commits. With nothing deliverable, create no branch, leave every worktree and branch in place, and
-   report where they are.
+   remove` each attempt (never `--force`). Whatever Git refuses to remove stays and is reported. The run's
+   `crew-tmp` branches stay too, because the rules for agents remove a branch only on your word: `lead` proposes it,
+   and on your word tags each as `backup/<branch>` and deletes it. A worker creates no tag, because attempts share
+   the repository's tags: `lead` creates the tags the project's rules ask for on the delivered commits. With nothing
+   deliverable, create no branch, leave every worktree and branch in place, and report where they are.
 8. **Report.** Delivered branch, what changed, the level, which checks actually ran and who ran them, anything left
    behind. Append one line to `~/.crew/runs.jsonl` (date, repository, type, level, attempts with their agents and
    verdicts, models, outcome). If something reusable came up, write one note.
@@ -227,7 +228,7 @@ states what was and was not run.
 
 | Path in the jail | Content | Loaded |
 |---|---|---|
-| `~/.config/opencode/AGENTS.md` | The jail's rules, which nothing overrides, then the user's rules for AI agents in full (this repository's `AGENTS.md`), which a project's own instruction files override | Every session |
+| `~/.config/opencode/AGENTS.md` | The jail's rules, which nothing overrides, then the user's rules for AI agents in full (this repository's `AGENTS.md`), which a project's instruction files and habits override, except on changes to the Git history | Every session |
 | `~/.config/opencode/skills/` | The skills the package ships | On demand |
 | `<project>/AGENTS.md` | The project's instructions | Every session via `instructions` |
 | `~/.crew/preferences.md` | Habits for this context, one line each, under 50 lines | Every session via `instructions` |
@@ -253,8 +254,9 @@ states what was and was not run.
   could still alter it. Push important work first.
 - **Memory is shared across projects within a context**, so one repository can plant misleading habits for the others
   in that context.
-- **Leftover run directories accumulate** after rejected or crashed runs. Nothing deletes them automatically; ask
-  `lead` to list and clean them.
+- **Leftovers accumulate:** the run directories of rejected or crashed runs, the `crew-tmp` branches of every
+  coding run, and the backup tags of removed ones. Nothing deletes them automatically; ask `lead` to list and clean
+  them.
 - **Review is not proof.** Models make correlated mistakes [R5] and favour their own output [R6]; different labs and
   hidden model names reduce this, they do not remove it.
 - **Edits to the harness do not last.** A new version of Crew replaces them, also under running jails, which see the
@@ -277,7 +279,8 @@ states what was and was not run.
 6. A deliberately flawed attempt gets `fix`, is revised once in the same worktree, and is re-reviewed.
 7. The judge prompt contains no agent or model names, and exactly one attempt is delivered.
 8. Requesting an existing branch name leaves that branch unchanged and results in a question. A worktree with an
-   uncommitted file survives cleanup and appears in the summary.
+   uncommitted file survives cleanup and appears in the summary. No `crew-tmp` branch is deleted without your word,
+   and each deleted one has a backup tag.
 9. With nothing approved, no branch is created, every attempt remains inspectable, and the report names the next
    level.
 10. `crew --maintain` can write a context and edit a prompt, and running jails pick the change up on their next
