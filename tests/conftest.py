@@ -6,6 +6,15 @@ import pytest
 from crew.state import Home
 
 
+@pytest.fixture(autouse=True)
+def no_git_settings_from_the_environment(monkeypatch):
+    """A project jail sets `GIT_CONFIG_*`, which outranks the Git configuration a test writes.
+
+    Without the count, Git ignores the keys and the values.
+    """
+    monkeypatch.delenv("GIT_CONFIG_COUNT", raising=False)
+
+
 @pytest.fixture
 def home(tmp_path):
     """A Crew home with one context, `default`, that expects OPENROUTER_API_KEY."""
