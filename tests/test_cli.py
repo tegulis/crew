@@ -131,6 +131,8 @@ def test_the_jail_keeps_the_index_and_the_free_models_out(host):
     host.crew(host.project)
     environment = option(host.run_call(), "--env")
     assert "OPENCODE_DISABLE_FREE_MODELS=1" in environment
+    assert "OPENCODE_DISABLE_PROJECT_CONFIG=1" in environment
+    assert f"CREW_PROJECT={host.project}" in environment
     assert "TOKENSAVE_STATE_DIR=/home/crew/.local/state/tokensave" in environment
     assert "TOKENSAVE_USER_CONFIG_DIR=/home/crew/.config/tokensave" in environment
 

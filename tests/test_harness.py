@@ -137,8 +137,17 @@ def test_the_rules_are_the_jails_and_then_the_whole_agents_file_of_this_reposito
 def test_the_shared_config_selects_the_agent_and_loads_the_preferences():
     config = shared()
     assert config["default_agent"] == "{env:CREW_AGENT}"
-    assert config["instructions"] == ["~/.crew/preferences.md"]
+    assert config["instructions"] == ["{env:CREW_PROJECT}/AGENTS.md", "~/.crew/preferences.md"]
     assert config["mcp"]["servers"]["tokensave"]["command"] == ["tokensave", "serve"]
+
+
+def statements(config: dict, action: str) -> list[tuple[str, str]]:
+    """The resource and the effect of every policy statement of one action, in order."""
+    return [(policy["resource"], policy["effect"]) for policy in config["policies"] if policy["action"] == action]
+
+
+def test_the_shared_config_allows_no_mcp_server_but_tokensave():
+    assert statements(shared(), "mcp.use") == [("*", "deny"), ("tokensave", "allow")]
 
 
 def test_the_harness_declares_a_subagent_per_role_tier_and_lab_and_disables_opencodes_own():

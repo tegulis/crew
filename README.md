@@ -32,6 +32,9 @@ of Crew, and starts the jail.
 `lead` works in levels: it answers a simple question itself, gives research to a fast worker and a reviewer, and
 gives coding to two fast workers, their reviewers and a judge. Name a level or ask for more effort to go higher.
 
+OpenCode takes no configuration from a repository, so its `opencode.json` and `.opencode/` have no effect in the
+jail. Its root `AGENTS.md` is loaded.
+
 The package owns the harness: a launch after an upgrade replaces the copy in `~/.crew/shared/opencode/`, edits
 included. A context of your own stays. It is a copy of `contexts/default.jsonc` under another name, and holds the
 providers and one model per agent.

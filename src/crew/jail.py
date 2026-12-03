@@ -136,8 +136,9 @@ def project_jail(home: Home, project: Path, context: str, key_file: Path) -> Jai
         "CREW_CONTEXT": context,
         "CREW_AGENT": "lead",
         "CREW_WT_DIR": str(worktrees),
-        # OpenCode offers no model but those of the context.
-        "OPENCODE_DISABLE_FREE_MODELS": "1",
+        # The harness names the project's instructions with it.
+        "CREW_PROJECT": str(project),
+        **_opencode_env(),
         **_tokensave_env(),
         **git_identity(project),
     }
@@ -160,7 +161,7 @@ def maintain_jail(home: Home, context: str, key_file: Path) -> Jail:
         Mount(home.system(context), SYSTEM_CONFIG, readonly=True),
         Mount(home.memory_root, MEMORY),
     ]
-    env = {"CREW_CONTEXT": context, "CREW_AGENT": MAINTAIN, "OPENCODE_DISABLE_FREE_MODELS": "1", **_tokensave_env()}
+    env = {"CREW_CONTEXT": context, "CREW_AGENT": MAINTAIN, **_opencode_env(), **_tokensave_env()}
     labels = {"crew.managed": "true", "crew.context": context, "crew.mode": MAINTAIN}
     return Jail(f"crew-{MAINTAIN}", MEMORY, key_file, mounts, env, labels)
 
@@ -181,6 +182,14 @@ def git_identity(project: Path) -> dict[str, str]:
             identity[f"GIT_AUTHOR_{suffix}"] = value
             identity[f"GIT_COMMITTER_{suffix}"] = value
     return identity
+
+
+def _opencode_env() -> dict[str, str]:
+    """OpenCode offers no model but those of the context, and reads no configuration from a project.
+
+    A repository's `opencode.json` or `.opencode/` would otherwise replace agents, permissions and provider URLs.
+    """
+    return {"OPENCODE_DISABLE_FREE_MODELS": "1", "OPENCODE_DISABLE_PROJECT_CONFIG": "1"}
 
 
 def _tokensave_env() -> dict[str, str]:
@@ -204,15 +213,22 @@ def _prepare_memory(memory: Path) -> None:
 
 
 def _link_system_config(home: Home, context: str) -> None:
-    """Makes `system/<context>/opencode.jsonc` a link to the context's config as the jail sees it.
+    """Fills `system/<context>/`, OpenCode's system config in the jail, with links into the harness mount.
 
-    The link dangles on the host and resolves in the jail, into the harness mount. A replaced config file is then
-    seen by running jails, which a bind mount of the single file would not allow.
+    `opencode.json` is the harness's config and `agents` its agents, which the system layer ranks above the global
+    one. `opencode.jsonc` is the context's config, and OpenCode ranks it above `opencode.json`. The links dangle on
+    the host and resolve in the jail. A replaced file is then seen by running jails, which a bind mount of a single
+    file would not allow.
     """
     directory = home.system(context)
     directory.mkdir(parents=True, exist_ok=True)
-    link = directory / "opencode.jsonc"
-    target = f"{HARNESS}/contexts/{context}.jsonc"
-    if not (link.is_symlink() and os.readlink(link) == target):
-        link.unlink(missing_ok=True)
-        link.symlink_to(target)
+    links = {
+        "opencode.json": f"{HARNESS}/opencode.jsonc",
+        "opencode.jsonc": f"{HARNESS}/contexts/{context}.jsonc",
+        "agents": f"{HARNESS}/agents",
+    }
+    for name, target in links.items():
+        link = directory / name
+        if not (link.is_symlink() and os.readlink(link) == target):
+            link.unlink(missing_ok=True)
+            link.symlink_to(target)

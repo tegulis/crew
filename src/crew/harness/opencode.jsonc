@@ -7,8 +7,17 @@
   // The image pins the OpenCode version.
   "update": "disable",
 
-  // The habits of the context. Missing in `crew --maintain`, where OpenCode skips it.
-  "instructions": ["~/.crew/preferences.md"],
+  // The jail reads no project config (OPENCODE_DISABLE_PROJECT_CONFIG), which drops the project's instructions
+  // too: its AGENTS.md is named here. Then the habits of the context. `crew --maintain` has no project and no
+  // preferences.md of its own, and OpenCode skips a missing file.
+  "instructions": ["{env:CREW_PROJECT}/AGENTS.md", "~/.crew/preferences.md"],
+
+  // The launcher links this file into /etc/opencode too, where its statements outrank the global layer.
+  // A context's statements come after them.
+  "policies": [
+    { "action": "mcp.use", "resource": "*", "effect": "deny" },
+    { "action": "mcp.use", "resource": "tokensave", "effect": "allow" }
+  ],
 
   "mcp": {
     "servers": {

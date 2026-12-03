@@ -33,7 +33,7 @@ HOST
 ├─ ~/.crew/projects/<slug>           one line: the project's context
 ├─ ~/.crew/shared/opencode/          HARNESS: AGENTS.md, opencode.jsonc, cli.json, agents/, prompts/,
 │                                    skills/, contexts/<context>.jsonc
-├─ ~/.crew/system/<context>/         opencode.jsonc: a link to the context's config in the jail
+├─ ~/.crew/system/<context>/         opencode.json, opencode.jsonc, agents: links into the harness mount
 ├─ ~/.crew/memory/<context>/         preferences.md, notes/, runs.jsonl
 ├─ ~/.crew/homes/<slug>/             private home per project (sessions, caches)
 └─ ~/.crew/wt/<slug>/                run directories: external worktrees, research answers
@@ -46,8 +46,8 @@ JAIL (one per project; user `crew` with host uid)
   /home/crew/.config/opencode ← shared/opencode                   ro
   /etc/opencode             ← system/<context>                    ro
   /home/crew/.crew          ← memory/<context>                    rw
-  env: keys/<context>.env, CREW_WT_DIR, CREW_CONTEXT, CREW_AGENT,
-       TOKENSAVE_STATE_DIR, TOKENSAVE_USER_CONFIG_DIR,
+  env: keys/<context>.env, CREW_PROJECT, CREW_WT_DIR, CREW_CONTEXT, CREW_AGENT,
+       OPENCODE_DISABLE_FREE_MODELS, OPENCODE_DISABLE_PROJECT_CONFIG, TOKENSAVE_STATE_DIR, TOKENSAVE_USER_CONFIG_DIR,
        GIT_AUTHOR_NAME/EMAIL, GIT_COMMITTER_NAME/EMAIL
 ```
 
@@ -56,13 +56,21 @@ JAIL (one per project; user `crew` with host uid)
 - **Context** = one key file + one model config + one memory directory. A context exists when
   `contexts/<context>.jsonc` exists. The package ships one, `default`; any other is yours. A provider whose key is
   not in the context's key file cannot be used from that jail. The context config additionally sets a `provider.use`
-  policy, and because it is OpenCode's system config in the jail it outranks any `opencode.json` a repository ships.
+  policy.
 - **The harness declares the agents, a context gives them models.** `opencode.jsonc` declares every subagent of §5
   with its prompt and permissions. A context config holds the providers, the policy and one model per agent, and
   nothing else: a context of yours stays valid when a prompt or a permission changes. OpenCode merges the two.
-- **System config through a link.** `/etc/opencode/opencode.jsonc` is a symbolic link into the harness mount, in a
-  directory mounted read-only. A bind mount of the single file would keep serving the old file after an editor
-  replaces it, and running jails would miss the change.
+- **No project config.** Both jails set `OPENCODE_DISABLE_PROJECT_CONFIG`: a repository's `opencode.json` or
+  `.opencode/` could otherwise replace agents, permissions and provider URLs, and start plugins and MCP servers with
+  the keys in reach. The switch drops the project's instructions too, so the harness names `$CREW_PROJECT/AGENTS.md`
+  in `instructions`. A nested `AGENTS.md` or `CLAUDE.md` still loads when an agent reads a file in or below its
+  directory. A root `CLAUDE.md` and the repository's skills, commands and agents do not load.
+- **System config through links.** OpenCode ranks `/etc/opencode` above the global config, so the harness is in both.
+  `opencode.json` there links to the harness's `opencode.jsonc`, `agents` to `agents/`, and `opencode.jsonc`, which
+  ranks highest, to the context's config. The directory is mounted read-only and the targets are in the harness
+  mount. A bind mount of a single file would keep serving the old file after an editor replaces it, and running jails
+  would miss the change.
+- **MCP servers.** `mcp.use` policies of the harness allow TokenSave alone.
 - **Same-path mounts.** `<project>` and `~/.crew/wt/<slug>` are mounted at their canonical host paths, so worktrees
   are valid on both host and jail. `CREW_WT_DIR` tells agents where that is.
 - **Git identity.** The launcher resolves the host's effective `user.name`/`user.email` for the repository and
@@ -205,6 +213,7 @@ states what was and was not run.
 |---|---|---|
 | `~/.config/opencode/AGENTS.md` | The jail's rules, which nothing overrides, then the user's rules for AI agents in full (this repository's `AGENTS.md`), which a project's own instruction files override | Every session |
 | `~/.config/opencode/skills/` | The skills the package ships | On demand |
+| `<project>/AGENTS.md` | The project's instructions | Every session via `instructions` |
 | `~/.crew/preferences.md` | Habits for this context, one line each, under 50 lines | Every session via `instructions` |
 | `~/.crew/notes/*.md` | One lesson per file, stamped with date and repository | On demand |
 | `~/.crew/runs.jsonl` | One line per run, for judging which models earn their slot | By you |
@@ -262,6 +271,8 @@ states what was and was not run.
 12. The jail runs as the host's uid and gid, with no capabilities and no way to gain privileges, the CPU, memory
     and process limits of §4, and the labels `crew.managed`, `crew.context` and `crew.project`, or `crew.mode` in
     `crew --maintain`.
+13. A repository's `opencode.json` and `.opencode/` change no agent, permission, provider or MCP server of its jail,
+    and its root `AGENTS.md` is loaded.
 
 ## 10. Open items
 
@@ -271,8 +282,10 @@ confirm each:
 1. **Subagents.** The `subagent` tool runs in the background and returns a `sessionID` at once: parallel launches
    work, and the same `sessionID` continues a child for the fix round. `external_directory` is allowed by default,
    so a child works in `$CREW_WT_DIR` without a prompt.
-2. **Config layering.** `/etc/opencode/opencode.jsonc` outranks `~/.config/opencode/opencode.jsonc` and a project's
-   config, for settings and for `policies`. `instructions` takes `~/…` paths. The TUI creates
+2. **Config layering.** `/etc/opencode` outranks `~/.config/opencode`, and `opencode.jsonc` outranks the
+   `opencode.json` beside it, for settings and for `policies`; agents in `/etc/opencode/agents` load.
+   `OPENCODE_DISABLE_PROJECT_CONFIG` keeps a project's config out. `instructions` takes `~/…` and absolute paths and
+   skips a missing file. The TUI creates
    `~/.config/opencode/cli.json` when it is missing, so the harness ships one. `opencode --standalone` gives each
    jail its own server.
 3. **Config syntax.** `agents`, `system`, ordered `permissions` (`action`, `resource`, `effect`), `disabled`,

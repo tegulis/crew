@@ -103,11 +103,23 @@ def test_memory_that_exists_is_kept(home, project):
     assert (memory / "preferences.md").read_text() == "Branches are named feat/<task>.\n"
 
 
-def test_the_system_config_is_a_link_into_the_harness_mount(home, project):
+SYSTEM_LINKS = {
+    "opencode.json": "/home/crew/.config/opencode/opencode.jsonc",
+    "opencode.jsonc": "/home/crew/.config/opencode/contexts/default.jsonc",
+    "agents": "/home/crew/.config/opencode/agents",
+}
+
+
+def test_the_system_config_is_links_to_harness_context_and_agents(home, project):
     jail.project_jail(home, project, "default", key_file(home))
-    link = home.system("default") / "opencode.jsonc"
-    assert os.readlink(link) == "/home/crew/.config/opencode/contexts/default.jsonc"
-    assert os.listdir(home.system("default")) == ["opencode.jsonc"]
+    directory = home.system("default")
+    assert {name: os.readlink(directory / name) for name in os.listdir(directory)} == SYSTEM_LINKS
+
+
+def test_the_maintain_jail_has_the_same_system_config(home):
+    jail.maintain_jail(home, "default", key_file(home))
+    directory = home.system("default")
+    assert {name: os.readlink(directory / name) for name in os.listdir(directory)} == SYSTEM_LINKS
 
 
 def test_a_wrong_system_link_is_replaced(home, project):
@@ -124,7 +136,9 @@ def test_the_environment_names_context_agent_and_worktrees(home, project):
         "CREW_CONTEXT": "default",
         "CREW_AGENT": "lead",
         "CREW_WT_DIR": str(home.worktrees(slug(project))),
+        "CREW_PROJECT": str(project),
         "OPENCODE_DISABLE_FREE_MODELS": "1",
+        "OPENCODE_DISABLE_PROJECT_CONFIG": "1",
         "TOKENSAVE_STATE_DIR": "/home/crew/.local/state/tokensave",
         "TOKENSAVE_USER_CONFIG_DIR": "/home/crew/.config/tokensave",
     }
@@ -179,6 +193,7 @@ def test_the_maintain_jail_mounts_harness_and_all_memory_writable_and_no_project
         "CREW_CONTEXT": "default",
         "CREW_AGENT": "maintain",
         "OPENCODE_DISABLE_FREE_MODELS": "1",
+        "OPENCODE_DISABLE_PROJECT_CONFIG": "1",
         "TOKENSAVE_STATE_DIR": "/home/crew/.local/state/tokensave",
         "TOKENSAVE_USER_CONFIG_DIR": "/home/crew/.config/tokensave",
     }

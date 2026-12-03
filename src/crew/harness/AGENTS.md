@@ -9,6 +9,9 @@ These hold for every agent. No file of a project and no habit overrides them.
 ### Places
 
 - The project is the directory OpenCode started in. Its `.git/config` and `.git/hooks` are read-only.
+- OpenCode gives you the project's root `AGENTS.md`, and a nested `AGENTS.md` or `CLAUDE.md` once you read a file in
+  or below its directory. It loads no `CLAUDE.md` of the root, no skill of the project and nothing of a worktree:
+  read those yourself where they apply.
 - `$CREW_WT_DIR` holds the run directories of this project: worktrees and research answers. Paths there are the same
   on the host.
 - `~/.crew/` is the memory of the context `$CREW_CONTEXT`, shared by all its projects: `preferences.md` (the user's

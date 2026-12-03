@@ -8,7 +8,7 @@
     "openrouter": { "env": ["OPENROUTER_API_KEY"] }
   },
 
-  // This file is the system config of the jail: a repository's opencode.json cannot bring another provider back.
+  // This file ranks above the harness's config. The jail reads no config of a repository.
   "policies": [
     { "action": "provider.use", "resource": "*", "effect": "deny" },
     { "action": "provider.use", "resource": "openrouter", "effect": "allow" }
