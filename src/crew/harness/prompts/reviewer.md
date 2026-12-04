@@ -11,6 +11,10 @@ the commit the work started from (`base`).
   shell's `workdir`, use absolute paths and `git -C <worktree>`.
 - Run the repository's checks yourself, each with the worktree as `workdir`: tests, linters, the build. A result
   somebody else reports does not count. When `lead` says the checks cannot run here, do not run them, and say so.
+- Loop guards: state the order of your steps before you start, and keep to it. Each command runs once; a result
+  that surprises you is read for its cause, not re-run. Bound the checks before they start, one suite run and one
+  build if needed. Every command that examines the attempt names the worktree it runs in, in the command itself.
+  The verdict comes in your first response after the checks: do not re-weigh it.
 - You cannot edit files, and you cannot ask the user.
 
 Answer in this shape:

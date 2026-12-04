@@ -20,30 +20,36 @@
 
   // One model per agent the harness declares, and nothing else: prompts and permissions are the harness's.
   // The launcher refuses a context that leaves an agent out. `"disabled": true` takes one out on purpose.
+  // The tiers are bars and the letters are seats; the dated evidence of every seat, the log of every change,
+  // the incident flags and the bans live in MODELS.md. Within a tier the three letters hold three distinct
+  // models, and the vendor behind a letter changes with the tier.
   "agents": {
-    // `lead` is of the standard tier. `maintain` uses the same model.
+    // `lead` and `maintain` are of the standard tier, which decides on quality for price; their token use is
+    // small, so the strongest standard model carries the flow.
     "lead":     { "model": "openrouter/z-ai/glm-5.3" },
     "maintain": { "model": "openrouter/z-ai/glm-5.3" },
 
-    // OpenCode names sessions with this agent.
+    // OpenCode names sessions with this agent. The cheapest input price of the pool, which a session-naming
+    // call is made of.
     "title":    { "model": "openrouter/deepseek/deepseek-v4.1-flash-1017" },
 
-    // <role>-<tier>-<lab>. The letter is the lab: d DeepSeek, z Z-AI, m MiniMax, on the frontier tier Moonshot.
-    // Within a tier the three letters are three labs, and the roles of one letter share its model.
-    // The frontier tier has no judge.
+    // Fast bar: the cheapest flash-class models of the popular labs. The m seat takes Tencent's flash model,
+    // the cheapest third one of a lab no other seat holds.
     "worker-fast-d":         { "model": "openrouter/deepseek/deepseek-v4.1-flash-1017" },
     "reviewer-fast-d":       { "model": "openrouter/deepseek/deepseek-v4.1-flash-1017" },
     "judge-fast-d":          { "model": "openrouter/deepseek/deepseek-v4.1-flash-1017" },
     "worker-fast-z":         { "model": "openrouter/z-ai/glm-5.3-flash" },
     "reviewer-fast-z":       { "model": "openrouter/z-ai/glm-5.3-flash" },
     "judge-fast-z":          { "model": "openrouter/z-ai/glm-5.3-flash" },
-    "worker-fast-m":         { "model": "openrouter/minimax/minimax-m3.1-flash" },
-    "reviewer-fast-m":       { "model": "openrouter/minimax/minimax-m3.1-flash" },
-    "judge-fast-m":          { "model": "openrouter/minimax/minimax-m3.1-flash" },
+    "worker-fast-m":         { "model": "openrouter/tencent/hy4-flash" },
+    "reviewer-fast-m":       { "model": "openrouter/tencent/hy4-flash" },
+    "judge-fast-m":          { "model": "openrouter/tencent/hy4-flash" },
 
-    "worker-standard-d":     { "model": "openrouter/deepseek/deepseek-v4-pro" },
-    "reviewer-standard-d":   { "model": "openrouter/deepseek/deepseek-v4-pro" },
-    "judge-standard-d":      { "model": "openrouter/deepseek/deepseek-v4-pro" },
+    // Standard bar: the cheapest models that are standard and not flash, a grey zone decided on quality for
+    // price. The d seat takes the compact Qwen: a small dense model clears this bar, flash models do not.
+    "worker-standard-d":     { "model": "openrouter/qwen/qwen3.8-27b" },
+    "reviewer-standard-d":   { "model": "openrouter/qwen/qwen3.8-27b" },
+    "judge-standard-d":      { "model": "openrouter/qwen/qwen3.8-27b" },
     "worker-standard-z":     { "model": "openrouter/z-ai/glm-5.3" },
     "reviewer-standard-z":   { "model": "openrouter/z-ai/glm-5.3" },
     "judge-standard-z":      { "model": "openrouter/z-ai/glm-5.3" },
@@ -51,10 +57,13 @@
     "reviewer-standard-m":   { "model": "openrouter/minimax/minimax-m3" },
     "judge-standard-m":      { "model": "openrouter/minimax/minimax-m3" },
 
+    // Frontier bar: the cheapest lab flagships with a 1M context window. The z seat takes MiniMax's flagship;
+    // a second DeepSeek snapshot would save little and pair the same model with itself. The frontier tier has
+    // no judge.
     "worker-frontier-d":     { "model": "openrouter/deepseek/deepseek-v4-pro-0813" },
     "reviewer-frontier-d":   { "model": "openrouter/deepseek/deepseek-v4-pro-0813" },
-    "worker-frontier-z":     { "model": "openrouter/z-ai/glm-5.4" },
-    "reviewer-frontier-z":   { "model": "openrouter/z-ai/glm-5.4" },
+    "worker-frontier-z":     { "model": "openrouter/minimax/minimax-m4" },
+    "reviewer-frontier-z":   { "model": "openrouter/minimax/minimax-m4" },
     "worker-frontier-m":     { "model": "openrouter/moonshotai/kimi-k3.1-pro" },
     "reviewer-frontier-m":   { "model": "openrouter/moonshotai/kimi-k3.1-pro" }
   }

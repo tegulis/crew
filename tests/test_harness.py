@@ -34,10 +34,6 @@ def context(name: str) -> dict:
     return jsonc.loads(read(f"contexts/{name}.jsonc"))
 
 
-def default() -> dict:
-    return context("default")
-
-
 def files(home: Home) -> set[str]:
     return {str(path.relative_to(home.harness)) for path in home.harness.rglob("*") if path.is_file()}
 
@@ -215,6 +211,14 @@ def test_a_role_that_works_in_a_worktree_is_told_where_its_shell_starts(role):
     assert "`workdir`" in prompt
 
 
+@pytest.mark.parametrize("role", ROLES)
+def test_the_role_prompts_hold_the_loop_guards(role):
+    prompt = " ".join(read(f"prompts/{role}.md").split())
+    for guard in ("before you start", "Each command runs once", "one suite run and one build",
+                  "names the worktree it runs in, in the command itself", "first response"):
+        assert guard in prompt, (role, guard)
+
+
 def test_the_harness_declares_a_subagent_per_role_tier_and_lab_and_disables_opencodes_own():
     agents = shared()["agents"]
     assert {name for name, agent in agents.items() if agent.get("disabled")} == {"build", "plan", "general", "explore"}
@@ -274,14 +278,14 @@ def test_the_seeded_default_context_passes_the_launchers_check(seeded):
 
 
 @pytest.mark.parametrize("name", SHIPPED)
-def test_the_roles_of_a_letter_share_a_model_and_the_letters_of_a_tier_are_three_labs(name):
+def test_the_roles_of_one_seat_share_a_model_and_a_tier_holds_three_distinct_models(name):
     agents = context(name)["agents"]
     for tier in TIERS:
         for lab in LABS:
             models = {agents[f"{role}-{tier}-{lab}"]["model"] for role in ROLES if (role, tier, lab) in SEATS}
-            assert len(models) == 1, (tier, lab)
-        vendors = {agents[f"worker-{tier}-{lab}"]["model"].split("/")[1] for lab in LABS}
-        assert len(vendors) == 3, tier
+            assert len(models) == 1, (name, tier, lab)
+        seats = {agents[f"worker-{tier}-{lab}"]["model"] for lab in LABS}
+        assert len(seats) == 3, (name, tier)
 
 
 def test_the_lyceum_context_names_only_models_its_provider_offers():
@@ -291,8 +295,9 @@ def test_the_lyceum_context_names_only_models_its_provider_offers():
     assert all(model.removeprefix("lyceum/") in offered for model in named), named
 
 
-def test_the_default_context_runs_lead_on_a_standard_model():
-    agents = default()["agents"]
+@pytest.mark.parametrize("name", SHIPPED)
+def test_lead_runs_on_a_model_of_the_standard_tier(name):
+    agents = context(name)["agents"]
     standard = {agents[f"worker-standard-{lab}"]["model"] for lab in LABS}
     assert agents["lead"]["model"] in standard
 
@@ -301,6 +306,42 @@ def test_the_default_context_runs_lead_on_a_standard_model():
 def test_a_context_runs_maintain_on_the_model_of_lead(name):
     agents = context(name)["agents"]
     assert agents["maintain"]["model"] == agents["lead"]["model"]
+
+
+RECORD = Path(__file__).parent.parent / "MODELS.md"
+"""The seat record: the lineups, the decision log, the incident flags and the ban list."""
+
+
+def lineup(name: str) -> dict[str, str]:
+    """The seats and models that MODELS.md records for one shipped context."""
+    section = RECORD.read_text().partition(f"### `{name}`")[2].partition("\n#")[0]
+    return dict(re.findall(r"^\| ([a-z ]+) \| `([^`]+)` \|$", section, re.MULTILINE))
+
+
+@pytest.mark.parametrize("name", SHIPPED)
+def test_the_record_holds_the_lineup_the_context_ships(name):
+    seated = lineup(name)
+    assert set(seated) == {"lead", "maintain", "title"} | {f"{tier} {lab}" for tier in TIERS for lab in LABS}
+    agents = context(name)["agents"]
+    for seat, model in seated.items():
+        if " " in seat:
+            tier, lab = seat.split()
+            for role in ROLES:
+                if (role, tier, lab) in SEATS:
+                    assert agents[f"{role}-{tier}-{lab}"]["model"] == model, (name, seat, role)
+        else:
+            assert agents[seat]["model"] == model, (name, seat)
+
+
+def test_the_record_holds_the_incident_flags_and_no_ban_yet():
+    record = RECORD.read_text()
+    incidents = record.partition("## Incidents")[2].partition("\n## ")[0]
+    for model, kind in [("openrouter/deepseek/deepseek-v4.1-flash-1017", "deliberation loop"),
+                        ("openrouter/z-ai/glm-5.3-flash", "repeated-command loop")]:
+        row = next(line for line in incidents.splitlines() if f"`{model}`" in line)
+        assert kind in row and "keeps its seat" in row, model
+        assert "unknown" in row, model  # the serving provider, until SPEC §10.14 closes
+    assert record.partition("## Bans")[2].strip().startswith("None.")
 
 
 def frontmatter(path: str) -> str:

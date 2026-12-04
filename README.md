@@ -1,8 +1,8 @@
 # Crew
 
 A team of AI "junior developers" for any project: a lead chooses how much effort a prompt needs, workers from
-different labs compete in Git worktrees, a model of another lab reviews each, a judge from a third lab picks. Each
-project runs in its own container jail.
+different labs compete in Git worktrees, a model of another lab reviews each, a judge from a lab that took no
+part picks. Each project runs in its own container jail.
 
 [SPEC.md](SPEC.md) holds the design and its decisions. [AGENTS.md](AGENTS.md) holds the rules for agents that work on
 this repository.

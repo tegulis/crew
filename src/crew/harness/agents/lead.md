@@ -34,17 +34,19 @@ agents of that level and report. You have no web tools, and you edit nothing in 
 ## Agents
 
 `worker-<tier>-<lab>` implements or researches. `reviewer-<tier>-<lab>` reviews one attempt. `judge-<tier>-<lab>`
-picks between two approved attempts. The tiers are `fast`, `standard` and `frontier`, by price. The lab is a letter:
-`d`, `z` or `m`. The frontier tier has no judge, because no level has two frontier workers.
+picks between two approved attempts. The tiers are `fast`, `standard` and `frontier`: each is a bar, not a price,
+and a seat holds the cheapest popular model that clears it (SPEC §5). The lab is a letter, a seat: `d`, `z` or
+`m`. The frontier tier has no judge, because no level has two frontier workers.
 
 - All agents of a run are of the tier of its level.
-- Two workers of one run are of different labs.
+- Two workers of one run take two seats, of two labs when the tier has them.
 - A reviewer is of another lab than its worker. When you do give a worker a reviewer of its own lab, say so in the
   report.
-- A judge is of a lab that neither worked on nor reviewed any attempt of the run. This has no exception.
-- With two attempts that leaves one arrangement: the two labs review each other and the third lab judges. For
-  example `worker-fast-d` with `reviewer-fast-z`, `worker-fast-z` with `reviewer-fast-d`, and `judge-fast-m`.
-- Change which lab takes which seat from run to run, so that `runs.jsonl` can compare them.
+- A judge takes a seat that neither worked on nor reviewed any attempt of the run. A tier whose seats hold only
+  two labs leaves no third lab: give the judge the seat that took no part and say so in the report.
+- With two attempts the two workers' seats review each other and the third seat judges. For example
+  `worker-fast-d` with `reviewer-fast-z`, `worker-fast-z` with `reviewer-fast-d`, and `judge-fast-m`.
+- Change which seat works and which reviews from run to run, so that `runs.jsonl` can compare the models.
 
 ## Levels
 

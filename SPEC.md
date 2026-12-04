@@ -10,7 +10,7 @@ A team of AI "junior developers" you can point at any project, personal or compa
 - `lead` decides per task how much it needs: an answer, one worker, or competing workers from different labs.
 - Code is never delivered unreviewed: two workers compete, a model of another lab reviews each, and a judge from a lab
   that took no part picks.
-- Effort grows in levels (§6): more attempts on a cheap tier come before a more expensive tier.
+- Effort grows in levels (§6): more attempts on a lower tier come before a higher one.
 - Work happens in external Git worktrees inside a per-project container jail. Nothing Crew-specific is written into a
   repository.
 - Company and personal work use separate keys, models and memory.
@@ -89,7 +89,7 @@ Python with Click, installed as the command `crew`. It needs Docker and Git on t
 |---|---|
 | `crew [dir]` | Resolve `realpath`, look up the context (on first use take the only one or ask, and store it), start the jail with the mounts in §3, start OpenCode in `<project>` |
 | `crew --context <name> [dir]` | Rebind the project to another context, then start |
-| `crew --maintain [--context <name>]` | No project mounted; harness and all of `~/.crew/memory/` mounted read-write. For writing contexts, trying changes to agents and prompts, and tidying memory. Without `--context` it takes the only context, or asks |
+| `crew --maintain [--context <name>]` | No project mounted; harness and all of `~/.crew/memory/` mounted read-write. For writing contexts, trying changes to agents and prompts, tidying memory, and the seat review (§5). Without `--context` it takes the only context, or asks |
 | `crew --shell …` | The same jail with `bash` in place of OpenCode |
 | `crew --version` | Print the version of the installed package and exit |
 
@@ -143,25 +143,53 @@ Stock OpenCode agents; the only per-agent settings are a prompt, a model and per
 | Agent | Mode | Model | Permissions |
 |---|---|---|---|
 | `lead` | primary, default | one model of the standard tier | shell; subagents; no web; `edit` allowed only under `~/.crew/**` |
-| `worker-<tier>-<lab>` | subagent | the lab's model of that tier | edit, shell, web: the jail is the boundary |
+| `worker-<tier>-<lab>` | subagent | the model of that seat | edit, shell, web: the jail is the boundary |
 | `reviewer-<tier>-<lab>` | subagent | the same model as that worker | read, shell, web; no edit |
 | `judge-<tier>-<lab>` | subagent, fast and standard tier | the same model as that worker | read, shell; no edit, no web |
 | `maintain` | primary, default in `--maintain` | same as `lead` | edit, shell, web |
 
-- **Tiers** are `fast`, `standard` and `frontier`, by price. **Labs** are the letters `d`, `z` and `m`, after the
-  labs of `default`: DeepSeek, Z-AI and MiniMax (Moonshot on the frontier tier), all on OpenRouter. The letters are
-  seats: `lyceum` puts another vendor behind each, and the vendor behind a letter changes with the tier. A context
-  of yours maps three labs of its own onto the letters. Within a tier each letter is one lab.
+- **Tiers are bars, not price bands.** Each tier takes the cheapest models that clear its bar, from the popular
+  models of the popular labs (DeepSeek, Z.ai, Moonshot, MiniMax, Qwen, Tencent and the like); a cheaper model of
+  an unknown lab does not qualify. The **fast** bar takes the cheapest models of the leading labs in the fast
+  category, usually the "flash" models. The **standard** bar takes the cheapest models that are standard and not
+  flash: a grey zone, the most cost-sensitive tier, decided on quality for price. The **frontier** bar takes the
+  cheapest models that are the flagship of their lab with a 1M context window. The pool of `default` is the
+  popular models on OpenRouter; `lyceum` takes its catalog, which holds only such models. A catalog that offers
+  fewer models than a bar demands fills its seats with the closest it has, and the context says so.
+- **Seats.** The letters `d`, `z` and `m` name seats, not labs. Within a tier the three seats hold three distinct
+  models; the same lab holds more than one only when that is significantly cheaper, and the context says so. The
+  vendor behind a letter changes with the tier. A context of yours maps its own models onto the letters.
 - `lead` and `maintain` have their prompt in `agents/`. Workers, reviewers and judges share one prompt file per
   role: `prompts/worker.md`, `prompts/reviewer.md`, `prompts/judge.md`. `lead`'s prompt contains the flow in §6.
 - `CREW_AGENT` selects the default agent: the launcher sets `lead` in a project jail and `maintain` in `--maintain`.
-- **Lab rules.** Two workers of one run are from different labs. A reviewer is from another lab than its worker
-  [R5]: the same lab is allowed, and the report names it. A judge is from a lab that neither wrote nor reviewed an
-  attempt of the run [R6]: this has no exception. With two attempts the two labs review each other and the third
-  lab judges.
+- **Seat rules.** Two workers of one run take two seats, of two labs when the tier has them. A reviewer takes a
+  seat of another lab than its worker [R5]: the same lab is allowed, and the report names it. A judge takes a
+  seat that neither wrote nor reviewed [R6]: a tier whose seats hold only two labs leaves no third lab, the judge
+  then takes the seat that took no part, and the report names that its lab reviewed. With two attempts the
+  workers' seats review each other and the third seat judges.
 - `lead` has no web tools, so that what needs the web is delegated. It stays on the standard tier: it carries the
   flow, and its token use is small next to the workers' as long as it passes paths, not text (§6).
+- **Loop guards.** The role prompts carry the measures that stop runaway loops: the step order is stated before
+  starting; each command runs once; checks are bounded before they start (one suite run, one build if needed);
+  every command that examines an attempt names the worktree it runs in, in the command itself; the verdict comes
+  in the first response after the work. A session that loops is an incident (below), not a verdict on a model.
 - Subagents run in the background, so they cannot ask: an open question goes into their report.
+- **The record.** The lineups, the decision log, the incident flags and the ban list live in [MODELS.md](MODELS.md).
+  This section holds the rules, the record holds the state, and a growing log does not belong in a design
+  document. Every seat change is a change to this repository.
+- **The seat review.** In `crew --maintain`, on your word or when a month has passed since the last review (a
+  note in `~/.crew/notes/` holds the date), `maintain` reads `runs.jsonl` and the incident notes, checks the
+  current catalog prices, and proposes seat changes with their evidence. It ranks what is measurable today:
+  first-review verdicts, fix rounds, judge picks, incidents; cost per run is not exposed yet (§10.13), so the
+  ranking leans on list prices until it closes. The aim is an average coding session at subscription economics, a
+  ~100 USD a month flat plan as the reference, without sacrificing quality.
+- **Incidents and bans.** A loop or a distraction is recorded as a flag with its kind: repeated-command loop,
+  deliberation loop, other distraction. A flag never bans on its own. The first remedies are not the model: the
+  loop guards above, and the serving provider behind the request once it is visible (§10.14), because a
+  provider's serving of a request is a cause no prompt fixes. A model is banned only when evidence that survives
+  those remedies points at the model itself: the same kind of incident again after the guards are in place, or
+  bad ROI once cost per run is measurable. A ban names its reason and the date the model may return; a banned
+  model holds no seat until then, a flagged model keeps its seat until a review moves it.
 
 ## 6. Flow
 
@@ -241,7 +269,7 @@ states what was and was not run.
 | `<project>/AGENTS.md` | The project's instructions | Every session via `instructions` |
 | `~/.crew/preferences.md` | Habits for this context, one line each, under 50 lines | Every session via `instructions` |
 | `~/.crew/notes/*.md` | One lesson per file, stamped with date and repository | On demand |
-| `~/.crew/runs.jsonl` | One line per run, for judging which models earn their slot | By you |
+| `~/.crew/runs.jsonl` | One line per run; the seat review (§5) reads it to judge which models earn their slot | By you, in `crew --maintain` |
 
 - Agents write memory with ordinary tools: append a line to `preferences.md`, or create a new file in `notes/`. No
   tool, no filter.
@@ -286,8 +314,8 @@ states what was and was not run.
 4. A research prompt without a named effort is answered by a fast worker and reviewed by a reviewer of another lab.
    The report keeps the URLs and says whether the answer was approved.
 5. A coding task without a named effort runs two fast workers of different labs, each reviewed by the other's lab,
-   and a judge of the third lab. It produces a delivery branch, and the summary lists the commands the reviewers
-   ran. The host checkout's working tree is unchanged and contains no Crew files.
+   and a judge from a lab that took no part. It produces a delivery branch, and the summary lists the commands the
+   reviewers ran. The host checkout's working tree is unchanged and contains no Crew files.
 6. A deliberately flawed attempt gets `fix`, is revised once in the same worktree, and is re-reviewed.
 7. The judge prompt contains no agent or model names, and exactly one attempt is delivered.
 8. Requesting an existing branch name leaves that branch unchanged and results in a question. A worktree with an
@@ -354,6 +382,10 @@ Open:
     and skipped or reordered steps. This decides the `lead` model and whether a step has to move into code.
 13. **Cost per run.** `runs.jsonl` cannot rank models without it. Find out whether OpenCode exposes a session's cost
     to the agent that ran it.
+14. **The serving provider behind OpenRouter.** OpenRouter reports which provider actually served a request. Find
+    out whether OpenCode exposes it to the session, so the record's incident entries and `runs.jsonl` can hold
+    it: a looping or distracted session may be the serving of one provider, not the model. To research alongside
+    §10.13, which needs the same session data.
 
 ## 11. Sources
 
@@ -367,7 +399,10 @@ Open:
 - OpenCode instructions: https://opencode.ai/docs/instructions/
 - OpenCode providers guide: https://opencode.ai/docs/en/providers/
 - Lyceum inference API: https://lyceum.technology
+- Lyceum model catalog: https://lyceum.technology/models/
 - Lyceum serverless inference: https://docs.lyceum.technology/docs/inference/serverless.md
+- OpenRouter model catalog: https://openrouter.ai/models
+- OpenRouter usage rankings: https://openrouter.ai/rankings
 - TokenSave: https://github.com/aovestdipaperino/tokensave
 - TokenSave state outside the repository: https://github.com/aovestdipaperino/tokensave/blob/master/docs/guide/INDEXING.md
 - [R1] Gloaguen et al., "Evaluating AGENTS.md: Are Repository-Level Context Files Helpful for Coding Agents?", 2026: https://arxiv.org/abs/2602.11988

@@ -21,10 +21,6 @@
           "name": "DeepSeek V4 Flash",
           "limit": { "context": 1000000, "output": 131072 }
         },
-        "deepseek/deepseek-v4.1-flash": {
-          "name": "DeepSeek V4.1 Flash",
-          "limit": { "context": 1000000, "output": 131072 }
-        },
         "z-ai/glm-5.3-flash": {
           "name": "GLM-5.3 Flash",
           "limit": { "context": 1000000, "output": 131072 }
@@ -66,18 +62,21 @@
   // What a session uses before an agent's own model applies.
   "model": "lyceum/z-ai/glm-5.3",
 
-  // One model per agent the harness declares, and nothing else. The letters are seats: no vendor has a model
-  // in all three tiers, so the vendor behind a letter changes with the tier. Within a tier the three letters
-  // are three vendors.
+  // One model per agent the harness declares, and nothing else. The tiers are bars and the letters are seats;
+  // the dated evidence of every seat, the log of every change, the incident flags and the bans live in
+  // MODELS.md. Within a tier the three letters hold three distinct models, and the vendor behind a letter
+  // changes with the tier.
   "agents": {
-    // `lead` is of the standard tier; `maintain` uses the same model. DeepSeek V4.1 Flash is the cheaper alternative.
+    // `lead` and `maintain` are of the standard tier, which decides on quality for price; their token use is
+    // small, so the strongest standard model carries the flow.
     "lead":     { "model": "lyceum/z-ai/glm-5.3" },
     "maintain": { "model": "lyceum/z-ai/glm-5.3" },
 
-    // OpenCode names sessions with this agent. The cheapest output of the catalog.
-    "title":    { "model": "lyceum/deepseek/deepseek-v4-flash-0731" },
+    // OpenCode names sessions with this agent. The cheapest input price of the catalog, which a
+    // session-naming call is made of.
+    "title":    { "model": "lyceum/z-ai/glm-5.3-flash" },
 
-    // Fast tier: DeepSeek, Z.ai and MiniMax, the three cheapest vendors.
+    // Fast bar: the cheapest flash-class models of the catalog's labs.
     "worker-fast-d":         { "model": "lyceum/deepseek/deepseek-v4-flash-0731" },
     "reviewer-fast-d":       { "model": "lyceum/deepseek/deepseek-v4-flash-0731" },
     "judge-fast-d":          { "model": "lyceum/deepseek/deepseek-v4-flash-0731" },
@@ -88,11 +87,12 @@
     "reviewer-fast-m":       { "model": "lyceum/minimax/minimax-m3.1-flash" },
     "judge-fast-m":          { "model": "lyceum/minimax/minimax-m3.1-flash" },
 
-    // Standard tier: DeepSeek, Qwen and Moonshot. MiniMax has no standard model, so m is Moonshot here;
-    // z takes the 27B Qwen, a fast-band price for a standard seat.
-    "worker-standard-d":     { "model": "lyceum/deepseek/deepseek-v4.1-flash" },
-    "reviewer-standard-d":   { "model": "lyceum/deepseek/deepseek-v4.1-flash" },
-    "judge-standard-d":      { "model": "lyceum/deepseek/deepseek-v4.1-flash" },
+    // Standard bar: the cheapest models that are standard and not flash, a grey zone decided on quality for
+    // price. The d seat takes the strongest standard model: DeepSeek's models on this catalog are all flash,
+    // and the bar excludes flash, so Z.ai is the cheapest lab left.
+    "worker-standard-d":     { "model": "lyceum/z-ai/glm-5.3" },
+    "reviewer-standard-d":   { "model": "lyceum/z-ai/glm-5.3" },
+    "judge-standard-d":      { "model": "lyceum/z-ai/glm-5.3" },
     "worker-standard-z":     { "model": "lyceum/qwen/qwen3.8-27b" },
     "reviewer-standard-z":   { "model": "lyceum/qwen/qwen3.8-27b" },
     "judge-standard-z":      { "model": "lyceum/qwen/qwen3.8-27b" },
@@ -100,10 +100,9 @@
     "reviewer-standard-m":   { "model": "lyceum/moonshotai/kimi-k2.7-code" },
     "judge-standard-m":      { "model": "lyceum/moonshotai/kimi-k2.7-code" },
 
-    // Frontier tier: Qwen, Z.ai and Moonshot. DeepSeek has no frontier model on Lyceum
-    // (`deepseek-v4-pro-0813` is retired), so d is Qwen here. Z.ai has nothing above GLM-5.3, so z stays on
-    // GLM-5.3, the model of `lead` and `maintain`, and does not escalate.
-    // The frontier tier has no judge.
+    // Frontier bar: the cheapest lab flagships with a 1M context window. Only Kimi K3.1 Pro clears it; the
+    // d seat takes the Qwen flagship without the 1M window the bar asks for, the z seat Z.ai's best, which
+    // is not the lab's flagship: the catalog offers nothing closer. The frontier tier has no judge.
     "worker-frontier-d":     { "model": "lyceum/qwen/qwen3.8-2.4t-a95b" },
     "reviewer-frontier-d":   { "model": "lyceum/qwen/qwen3.8-2.4t-a95b" },
     "worker-frontier-z":     { "model": "lyceum/z-ai/glm-5.3" },
