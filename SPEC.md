@@ -74,6 +74,10 @@ JAIL (one per project; user `crew` with host uid)
   mount. A bind mount of a single file would keep serving the old file after an editor replaces it, and running jails
   would miss the change.
 - **MCP servers.** `mcp.use` policies of the harness allow TokenSave alone.
+- **Web search.** OpenCode asks the user to pick a search service at the first search, and a subagent cannot answer:
+  the search fails. The harness sets `websearch.provider` to `random`, so a search goes to one of OpenCode's
+  services (Exa, Firecrawl, Parallel, Tavily, TinyFish) without a key, and to another when that one fails. The query
+  leaves the jail to that service. A context can name one service instead and put its key in the key file.
 - **Same-path mounts.** `<project>` and `~/.crew/wt/<slug>` are mounted at their canonical host paths, so worktrees
   are valid on both host and jail. `CREW_WT_DIR` tells agents where that is.
 - **Git identity.** The launcher resolves the host's effective `user.name`/`user.email` for the repository and

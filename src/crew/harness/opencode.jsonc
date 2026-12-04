@@ -7,6 +7,12 @@
   // The image pins the OpenCode version.
   "update": "disable",
 
+  // Without a provider the first search of a jail asks the user, and a subagent cannot answer. "random" takes one
+  // of OpenCode's search services (Exa, Firecrawl, Parallel, Tavily, TinyFish), which answer without a key, and
+  // moves to another when one fails. The query goes to that service. A context may name a single one instead, with
+  // its key in the key file.
+  "websearch": { "provider": "random" },
+
   // The jail reads no project config (OPENCODE_DISABLE_PROJECT_CONFIG), which drops the project's instructions
   // too: its AGENTS.md is named here. Then the habits of the context. `crew --maintain` has no project and no
   // preferences.md of its own, and OpenCode skips a missing file.

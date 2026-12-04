@@ -179,6 +179,10 @@ def statements(config: dict, action: str) -> list[tuple[str, str]]:
     return [(policy["resource"], policy["effect"]) for policy in config["policies"] if policy["action"] == action]
 
 
+def test_a_search_needs_no_answer_from_the_user():
+    assert shared()["websearch"] == {"provider": "random"}
+
+
 def test_the_shared_config_allows_no_mcp_server_but_tokensave():
     assert statements(shared(), "mcp.use") == [("*", "deny"), ("tokensave", "allow")]
 
