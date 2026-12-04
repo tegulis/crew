@@ -5,7 +5,7 @@ for OpenCode.
 
 ## 1. Goal
 
-A team of AI "junior developers" you can point at any project, personal or company work.
+A team of AI developers you can point at any project, personal or company work.
 
 - `lead` decides per task how much it needs: an answer, one worker, or competing workers from different seats.
 - Code is never delivered unreviewed: two workers compete, a model of another seat reviews each, and a judge from a
