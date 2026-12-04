@@ -10,6 +10,8 @@ ARG UV_VERSION=0.13.10
 
 ENV DEBIAN_FRONTEND=noninteractive
 
+# Git LFS gets its filter from the system config. It writes neither the project's `.git/config` nor its
+# `.git/hooks`, which a jail mounts read-only, and works with or without LFS hooks there.
 RUN apt-get update && apt-get install -y --no-install-recommends \
     bash \
     build-essential \
@@ -20,6 +22,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     file \
     gh \
     git \
+    git-lfs \
     jq \
     less \
     make \
@@ -35,6 +38,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     unzip \
     xz-utils \
     && ln -sf /usr/bin/fdfind /usr/local/bin/fd \
+    && git lfs install --system --skip-repo \
     && rm -rf /var/lib/apt/lists/*
 
 # The harness is written against this version of OpenCode.

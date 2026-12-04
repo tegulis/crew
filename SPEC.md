@@ -114,8 +114,12 @@ Python with Click, installed as the command `crew`. It needs Docker and Git on t
   digits, dots, underscores and dashes, and it holds no `..`. The launch stops when `--context` names anything else.
   A binding that holds a name the harness cannot use, or one it no longer defines, stops with the instructions of a
   rebind, `crew --context <name> <project>`, which performs it.
-- **Image.** One image, `crew:<version>`, built when missing: `debian:trixie-slim` with Git, `gh`, a pinned OpenCode
-  v2, a pinned TokenSave and a pinned `uv`, plus the toolchains projects have needed so far. A project that needs
+- **Image.** One image, `crew:<version>`, built when missing: `debian:trixie-slim` with Git, Git LFS, `gh`, a pinned
+  OpenCode v2, a pinned TokenSave and a pinned `uv`, plus the toolchains projects have needed so far. Git LFS takes
+  its filter from the system config (`git lfs install --system`): it writes neither the read-only `.git/config` nor
+  `.git/hooks`, and a worktree of an LFS repository gets the files, not their pointers. Objects missing from the
+  project's `.git/lfs` are fetched from its remote, which needs network and credentials the jail may lack: when the
+  fetch fails, `git worktree add` exits 128 and leaves its branch, and the run stops at step 2 of §6. A project that needs
   another tool gets it added to this image. OpenCode and TokenSave arrive as binaries for the architecture of the
   build, so one Dockerfile covers x64, arm64, x86_64 and aarch64. The user `crew` is created with the host's uid and
   gid: a group or user that already holds them is renamed, otherwise `crew` is created.

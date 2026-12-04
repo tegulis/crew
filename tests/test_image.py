@@ -71,6 +71,12 @@ def test_the_dockerfile_pins_the_tools_of_the_jail():
     assert 'CMD ["bash"]' in dockerfile
 
 
+def test_the_dockerfile_installs_git_lfs_with_its_filter_in_the_system_config():
+    dockerfile = resources.files("crew.image").joinpath("Dockerfile").read_text()
+    assert "    git-lfs \\\n" in dockerfile
+    assert "git lfs install --system --skip-repo" in dockerfile
+
+
 def test_the_dockerfile_installs_the_binaries_of_the_architecture_of_the_build():
     dockerfile = resources.files("crew.image").joinpath("Dockerfile").read_text()
     assert "amd64) oc_arch=\"x64\" ;;" in dockerfile
