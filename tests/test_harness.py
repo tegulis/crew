@@ -18,6 +18,9 @@ SEATS = [(role, tier, lab) for role, tier, lab in product(ROLES, TIERS, LABS) if
 
 SUBAGENTS = {f"{role}-{tier}-{lab}" for role, tier, lab in SEATS}
 
+SHIPPED = ("default", "lyceum")
+"""The contexts the package ships."""
+
 
 def read(path: str) -> str:
     return DEFAULTS.joinpath(path).read_text()
@@ -27,8 +30,12 @@ def shared() -> dict:
     return jsonc.loads(read("opencode.jsonc"))
 
 
+def context(name: str) -> dict:
+    return jsonc.loads(read(f"contexts/{name}.jsonc"))
+
+
 def default() -> dict:
-    return jsonc.loads(read("contexts/default.jsonc"))
+    return context("default")
 
 
 def files(home: Home) -> set[str]:
@@ -47,7 +54,7 @@ def test_the_first_sync_copies_the_harness_with_its_stamp(tmp_path):
     assert harness.sync(home) == f"Copied the default harness to {home.harness}."
     for name in ("AGENTS.md", "opencode.jsonc", "cli.json", "agents/lead.md", "agents/maintain.md",
                  "prompts/worker.md", "prompts/reviewer.md", "prompts/judge.md", "contexts/default.jsonc",
-                 "skills/tidy-memory/SKILL.md"):
+                 "contexts/lyceum.jsonc", "skills/tidy-memory/SKILL.md"):
         assert (home.harness / name).is_file(), name
     assert (home.harness / "skills").is_dir()
     assert not (home.harness / "__init__.py").exists()
@@ -91,6 +98,10 @@ def test_a_harness_without_a_stamp_is_replaced(seeded):
     assert not (seeded.harness / "agents" / "judge.md").exists()
 
 
+def test_the_package_ships_the_default_and_the_lyceum_context(seeded):
+    assert contexts.names(seeded) == ["default", "lyceum"]
+
+
 def test_the_contexts_the_package_does_not_ship_stay(seeded):
     (seeded.harness / ".stamp").write_text("0.4.2 0123456789abcdef\n")
     company = seeded.harness / "contexts" / "company.jsonc"
@@ -102,7 +113,7 @@ def test_the_contexts_the_package_does_not_ship_stay(seeded):
     assert message.endswith("Kept your contexts: company.")
     assert company.read_text() == '{ "model": "lyceum/z-ai/glm-5.3" }'
     assert not (seeded.harness / "contexts" / "notes.md").exists()
-    assert contexts.names(seeded) == ["company", "default"]
+    assert contexts.names(seeded) == ["company", "default", "lyceum"]
 
 
 def test_the_directory_of_the_harness_stays_the_one_running_jails_mounted(seeded):
@@ -174,7 +185,13 @@ def test_the_shared_config_denies_every_provider():
 
 
 def test_the_shipped_configs_pass_the_launchers_validation(seeded):
-    contexts.require_models(seeded, "default")
+    for name in contexts.names(seeded):
+        contexts.require_models(seeded, name)
+
+
+def test_every_shipped_context_expects_a_key(seeded):
+    for name in contexts.names(seeded):
+        assert contexts.expected_keys(seeded, name), name
 
 
 def test_every_tokensave_tool_is_denied_and_read_tools_are_allowed_by_name():
@@ -226,31 +243,39 @@ def test_a_subagent_has_the_prompt_and_the_permissions_of_its_role_and_no_model(
         }[role]
 
 
-def test_the_default_context_allows_only_its_providers():
-    config = default()
+@pytest.mark.parametrize("name", SHIPPED)
+def test_a_context_allows_only_its_providers(name):
+    config = context(name)
     assert config["policies"][0] == {"action": "provider.use", "resource": "*", "effect": "deny"}
     allowed = {policy["resource"] for policy in config["policies"][1:] if policy["effect"] == "allow"}
     assert allowed == set(config["providers"])
-    assert config["providers"]["openrouter"]["env"] == ["OPENROUTER_API_KEY"]
 
 
-def test_the_default_context_holds_a_pinned_model_per_agent_and_nothing_else():
-    config = default()
+@pytest.mark.parametrize("name, provider, key", [("default", "openrouter", "OPENROUTER_API_KEY"),
+                                                  ("lyceum", "lyceum", "LYCEUM_API_KEY")])
+def test_a_context_names_the_variable_of_its_key(name, provider, key):
+    assert context(name)["providers"][provider]["env"] == [key]
+
+
+@pytest.mark.parametrize("name", SHIPPED)
+def test_a_context_holds_a_pinned_model_per_agent_and_nothing_else(name):
+    config = context(name)
     agents = config["agents"]
     assert set(agents) == SUBAGENTS | {"lead", "maintain", "title"}
-    for name, agent in agents.items():
-        assert set(agent) == {"model"}, name
+    for agent_name, agent in agents.items():
+        assert set(agent) == {"model"}, agent_name
         provider, _, model = agent["model"].partition("/")
-        assert provider in config["providers"], name
-        assert model and "latest" not in model, name
+        assert provider in config["providers"], agent_name
+        assert model and "latest" not in model, agent_name
 
 
 def test_the_seeded_default_context_passes_the_launchers_check(seeded):
     assert contexts.unpinned(seeded, "default") == []
 
 
-def test_the_roles_of_a_letter_share_a_model_and_the_letters_of_a_tier_are_three_labs():
-    agents = default()["agents"]
+@pytest.mark.parametrize("name", SHIPPED)
+def test_the_roles_of_a_letter_share_a_model_and_the_letters_of_a_tier_are_three_labs(name):
+    agents = context(name)["agents"]
     for tier in TIERS:
         for lab in LABS:
             models = {agents[f"{role}-{tier}-{lab}"]["model"] for role in ROLES if (role, tier, lab) in SEATS}
@@ -259,10 +284,22 @@ def test_the_roles_of_a_letter_share_a_model_and_the_letters_of_a_tier_are_three
         assert len(vendors) == 3, tier
 
 
-def test_lead_runs_a_standard_model_and_maintain_the_same():
+def test_the_lyceum_context_names_only_models_its_provider_offers():
+    config = context("lyceum")
+    offered = config["providers"]["lyceum"]["models"]
+    named = [config["model"], *[agent["model"] for agent in config["agents"].values()]]
+    assert all(model.removeprefix("lyceum/") in offered for model in named), named
+
+
+def test_the_default_context_runs_lead_on_a_standard_model():
     agents = default()["agents"]
     standard = {agents[f"worker-standard-{lab}"]["model"] for lab in LABS}
     assert agents["lead"]["model"] in standard
+
+
+@pytest.mark.parametrize("name", SHIPPED)
+def test_a_context_runs_maintain_on_the_model_of_lead(name):
+    agents = context(name)["agents"]
     assert agents["maintain"]["model"] == agents["lead"]["model"]
 
 

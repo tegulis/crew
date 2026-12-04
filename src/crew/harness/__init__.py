@@ -18,6 +18,16 @@ STAMP = ".stamp"
 _NOT_HARNESS = shutil.ignore_patterns("__init__.py", "__pycache__")
 
 
+def shipped_contexts() -> set[str]:
+    """The names of the context files the package ships.
+
+    The package owns them: it replaces them with every version, and it restores them when the harness is seeded
+    again.
+    """
+    with resources.as_file(resources.files(__name__)) as packaged:
+        return {path.stem for path in (packaged / "contexts").glob("*.jsonc")}
+
+
 def sync(home: Home) -> str | None:
     """Makes the host's harness the packaged one, and returns what it did, or None when the stamp already matched.
 
@@ -40,7 +50,7 @@ def sync(home: Home) -> str | None:
         staging.rename(home.harness)
         return f"Copied the default harness to {home.harness}."
 
-    shipped = {path.name for path in (staging / "contexts").iterdir()}
+    shipped = {f"{name}.jsonc" for name in shipped_contexts()}
     own = sorted(path.name for path in (home.harness / "contexts").glob("*.jsonc") if path.name not in shipped)
     _replace(staging, home.harness, own)
     origin = f"from Crew {found.split()[0]}" if found else "without a stamp"

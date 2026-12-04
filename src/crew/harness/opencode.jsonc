@@ -113,8 +113,9 @@
 
   // Every subagent, without a model: the context gives one to each (contexts/<context>.jsonc).
   // `lead` and `maintain` are the files in agents/.
-  // A name is <role>-<tier>-<lab>. The lab is a letter, after the labs of the context `default`:
-  // d DeepSeek, z Z-AI, m MiniMax. The frontier tier has no judge: no level has two frontier workers.
+  // A name is <role>-<tier>-<lab>. The lab is a letter, a seat: the context names the vendor behind each, and
+  // `default` puts DeepSeek, Z-AI and MiniMax behind d, z and m. The frontier tier has no judge: no level has
+  // two frontier workers.
   // Subagents run in the background and cannot ask, so each is allowed everything first and then denied
   // what its role must not do.
   "agents": {

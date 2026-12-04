@@ -9,7 +9,7 @@ from crew.errors import CrewError
 from crew.state import Home, validate_context_name
 
 DEFAULT = "default"
-"""The context the package ships."""
+"""A context of the package, and the shape the launcher shows for a context."""
 
 MAINTAIN_HINT = "A context is the file contexts/<name>.jsonc of the harness, written in `crew --maintain`."
 
@@ -170,12 +170,17 @@ def _model_problems(config: dict) -> list[str]:
 
 
 def _broken(home: Home, path: Path, problem: str) -> CrewError:
-    if path == home.context_config(DEFAULT) or path.parent == home.harness:
+    if path.parent == home.harness or _shipped(home, path):
         stamp = home.harness / harness.STAMP
         remedy = f"Fix it on the host, or delete {stamp}: the next launch restores the package's."
     else:
         remedy = "Fix it on the host, or in `crew --maintain --context <another one>`."
     return CrewError(f"{path} is broken, and the jail does not start.\n{problem}\n{remedy}")
+
+
+def _shipped(home: Home, path: Path) -> bool:
+    """Whether the package owns the file: it ships the context and replaces it with every version."""
+    return path.parent == home.harness / "contexts" and path.stem in harness.shipped_contexts()
 
 
 def key_file(home: Home, context: str) -> Path:

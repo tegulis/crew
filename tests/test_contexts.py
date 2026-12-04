@@ -1,6 +1,6 @@
 import pytest
 
-from crew import contexts
+from crew import contexts, harness
 from crew.errors import CrewError
 
 
@@ -173,6 +173,16 @@ def test_a_config_that_does_not_parse_stops_the_launch(home, shared, own, broken
     with pytest.raises(CrewError) as error:
         contexts.require_models(home, "default")
     assert f"{home.harness / broken} is broken" in error.value.message
+
+
+def test_a_broken_context_of_the_package_names_the_stamp(home):
+    """The package owns `lyceum.jsonc`, so the stamp restores it."""
+    declare(home, "{}", "{}")
+    (home.harness / "contexts" / "lyceum.jsonc").write_text("{ broken")
+    with pytest.raises(CrewError) as error:
+        contexts.require_models(home, "lyceum")
+    assert f"delete {home.harness / harness.STAMP}" in error.value.message
+    assert "crew --maintain" not in error.value.message
 
 
 @pytest.mark.parametrize("missing", ["opencode.jsonc", "contexts/default.jsonc"])

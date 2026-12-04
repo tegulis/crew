@@ -54,10 +54,11 @@ JAIL (one per project; user `crew` with host uid)
 - **`CREW_HOME`** names another directory than `~/.crew`. Two versions of Crew that are compared need one each:
   sharing it, both run whichever harness was installed last.
 - **Context** = one key file + one model config + one memory directory. A context exists when
-  `contexts/<context>.jsonc` exists. The package ships one, `default`; any other is yours. A provider whose key is
-  not in the context's key file cannot be used from that jail. A `provider.use` policy of the harness denies every
-  provider and the context's allows its own: when OpenCode drops a context it cannot read, as a running jail would
-  with a file broken meanwhile, no provider is left.
+  `contexts/<context>.jsonc` exists. The package ships two, `default` (every model through OpenRouter) and `lyceum`
+  (Lyceum serverless inference); any other is yours. A provider whose key is not in the context's key file cannot be
+  used from that jail. A `provider.use` policy of the harness denies every provider and the context's allows its
+  own: when OpenCode drops a context it cannot read, as a running jail would with a file broken meanwhile, no
+  provider is left.
 - **The harness declares the agents, a context gives them models.** `opencode.jsonc` declares every subagent of §5
   with its prompt and permissions. A context config holds the providers, the policy and one model per agent, and
   nothing else: a context of yours stays valid when a prompt or a permission changes. OpenCode merges the two.
@@ -148,8 +149,9 @@ Stock OpenCode agents; the only per-agent settings are a prompt, a model and per
 | `maintain` | primary, default in `--maintain` | same as `lead` | edit, shell, web |
 
 - **Tiers** are `fast`, `standard` and `frontier`, by price. **Labs** are the letters `d`, `z` and `m`, after the
-  labs of `default`: DeepSeek, Z-AI and MiniMax (Moonshot on the frontier tier), all on OpenRouter. A context of
-  yours maps three labs of its own onto the letters. Within a tier each letter is one lab.
+  labs of `default`: DeepSeek, Z-AI and MiniMax (Moonshot on the frontier tier), all on OpenRouter. The letters are
+  seats: `lyceum` puts another vendor behind each, and the vendor behind a letter changes with the tier. A context
+  of yours maps three labs of its own onto the letters. Within a tier each letter is one lab.
 - `lead` and `maintain` have their prompt in `agents/`. Workers, reviewers and judges share one prompt file per
   role: `prompts/worker.md`, `prompts/reviewer.md`, `prompts/judge.md`. `lead`'s prompt contains the flow in §6.
 - `CREW_AGENT` selects the default agent: the launcher sets `lead` in a project jail and `maintain` in `--maintain`.
