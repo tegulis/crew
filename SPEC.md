@@ -41,6 +41,7 @@ HOST
 JAIL (one per project; user `crew` with host uid)
   <project>                 (same host path)  rw
   <project>/.git/config, <project>/.git/hooks ro   (when .git is a directory)
+  <project>/.git/worktrees/<id>              ro   (each whose worktree lies outside these mounts)
   ~/.crew/wt/<slug>         (same host path)  rw
   /home/crew                ← homes/<slug>
   /home/crew/.config/opencode ← shared/opencode                   ro
@@ -48,7 +49,7 @@ JAIL (one per project; user `crew` with host uid)
   /home/crew/.crew          ← memory/<context>                    rw
   env: keys/<context>.env, CREW_PROJECT, CREW_WT_DIR, CREW_CONTEXT, CREW_AGENT,
        OPENCODE_DISABLE_FREE_MODELS, OPENCODE_DISABLE_PROJECT_CONFIG, TOKENSAVE_STATE_DIR, TOKENSAVE_USER_CONFIG_DIR,
-       GIT_AUTHOR_NAME/EMAIL, GIT_COMMITTER_NAME/EMAIL, GIT_CONFIG_COUNT/KEY_<n>/VALUE_<n>
+       GIT_AUTHOR_NAME/EMAIL, GIT_COMMITTER_NAME/EMAIL, GIT_CONFIG_COUNT/KEY_<n>/VALUE_<n> (identity, gc settings)
 ```
 
 - **`CREW_HOME`** names another directory than `~/.crew`. Two versions of Crew that are compared need one each:
@@ -79,6 +80,15 @@ JAIL (one per project; user `crew` with host uid)
   exports them as the standard `GIT_*` variables. Agents commit normally, and `git config`, which rules for agents
   read the user's name from, answers with the same identity through `GIT_CONFIG_*`. If the host has no identity,
   `git commit` fails and `lead` asks you.
+- **Your other worktrees.** A linked worktree outside the mounts looks deleted in the jail, and Git deletes the record
+  of a deleted worktree: `git gc` (also the automatic one after a commit, a merge or a fetch), `git worktree prune`
+  and `git worktree remove`. On the host that worktree then answers "not a git repository" and loses its index and
+  `HEAD`. So the launcher mounts the record of each such worktree read-only: Git cannot delete it, and `git gc`
+  fails on it. A jail can write `.git`, so the launch stops when `.git/worktrees` is a symbolic link, and a record
+  that resolves outside `.git/worktrees` is not mounted. `GIT_CONFIG_*` also sets `gc.auto=0` and `maintenance.auto=false`, so no `git gc` or `git maintenance`
+  runs on its own, and `gc.worktreePruneExpire=never`, which keeps the records a `git gc` would expire, such as that
+  of a worktree you add while the jail runs. The jail rules forbid `git gc`, `git maintenance` and
+  `git worktree prune`.
 - **Private home per project** keeps OpenCode sessions, locks and caches from colliding across concurrent jails.
 
 ## 4. Launcher
@@ -297,7 +307,8 @@ context's memory is `~/.crew/<context>/` there, and no `preferences.md` is loade
   exfiltrate the keys of its own context. Use dedicated keys with provider-side spend caps. Keys of other contexts
   are never present.
 - **`<project>` is mounted read-write.** Worktrees keep your checkout untouched in normal operation; a confused agent
-  could still alter it. Push important work first.
+  could still alter it. Push important work first. The record of a linked worktree you add while a jail runs is
+  writable there, and `git worktree prune` in that jail would delete it.
 - **Git on the host may run code a jail left behind** in the checkout, in `.git` or in a run worktree. The read-only
   `.git/config` and `.git/hooks` close only some of the ways: a `.git/commondir`, a repository or a submodule config
   planted in the checkout or under `.git`, a `.git/hooks` that was missing at the launch, and the run worktrees stay
@@ -315,8 +326,9 @@ context's memory is `~/.crew/<context>/` there, and no `preferences.md` is loade
 ## 9. Acceptance criteria
 
 1. Two project jails run concurrently; files and commits belong to your host uid and carry the host's Git identity
-   for that repository. The harness, the context config, `.git/config` and `.git/hooks` are read-only. A second
-   launch for a project whose jail runs is refused, with the name of the container.
+   for that repository. The harness, the context config, `.git/config`, `.git/hooks` and the record of each linked
+   worktree outside the mounts are read-only. A second launch for a project whose jail runs is refused, with the name
+   of the container.
 2. A `company` jail has no personal keys in its environment and cannot see personal memory, and vice versa. A line
    added to `preferences.md` in one company jail is visible in another.
 3. A simple question is answered by `lead` alone. A simple question that needs the web is answered through one fast

@@ -154,6 +154,12 @@ def test_a_jail_rule_keeps_the_history_of_a_task_and_gives_a_worker_its_own_comm
     assert "A worker that rewrites its own commits needs neither the approval nor the backup" in jail_rules
 
 
+def test_a_jail_rule_forbids_what_deletes_the_records_of_the_users_worktrees():
+    jail_rules = " ".join(read("AGENTS.md").partition("# Rules for AI agents")[0].split())
+    assert "Never run `git gc`, `git maintenance` or `git worktree prune`." in jail_rules
+    assert "record in `.git/worktrees/` of each of the user's worktrees that the jail does not mount" in jail_rules
+
+
 def test_a_worker_gets_the_base_and_its_reviewer_checks_that_it_stays():
     lead = " ".join(read("agents/lead.md").split())
     assert "each with the task, the path of its worktree, `base`" in lead

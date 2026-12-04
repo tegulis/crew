@@ -5,6 +5,7 @@ from pathlib import Path
 import pytest
 
 from crew import jail
+from crew.errors import CrewError
 from crew.jail import Jail, Limits, Mount
 from crew.state import slug
 
@@ -133,6 +134,7 @@ def test_the_environment_names_context_agent_and_worktrees(home, project):
         "OPENCODE_DISABLE_PROJECT_CONFIG": "1",
         "TOKENSAVE_STATE_DIR": "/home/crew/.local/state/tokensave",
         "TOKENSAVE_USER_CONFIG_DIR": "/home/crew/.config/tokensave",
+        **GIT_SETTINGS_ENV,
     }
 
 
@@ -150,6 +152,18 @@ def test_a_maintain_jail_carries_the_label_of_its_mode(home):
     assert jail_.labels == {"crew.managed": "true", "crew.context": "default", "crew.mode": "maintain"}
 
 
+GIT_SETTINGS_ENV = {
+    "GIT_CONFIG_KEY_0": "gc.auto",
+    "GIT_CONFIG_VALUE_0": "0",
+    "GIT_CONFIG_KEY_1": "maintenance.auto",
+    "GIT_CONFIG_VALUE_1": "false",
+    "GIT_CONFIG_KEY_2": "gc.worktreePruneExpire",
+    "GIT_CONFIG_VALUE_2": "never",
+    "GIT_CONFIG_COUNT": "3",
+}
+"""The Git settings of a project jail whose host defines no identity."""
+
+
 def test_the_global_git_identity_is_exported(home, project, git_config):
     git_config.write_text("[user]\n\tname = Ada Lovelace\n\temail = ada@example.org\n")
     env = jail.project_jail(home, project, "default", key_file(home)).env
@@ -160,35 +174,107 @@ def test_the_global_git_identity_is_exported(home, project, git_config):
 def test_the_identity_of_the_repository_wins(home, project, git_config):
     git_config.write_text("[user]\n\tname = Ada Lovelace\n\temail = ada@example.org\n")
     subprocess.run(["git", "-C", str(project), "config", "user.email", "ada@company.example"], check=True)
-    env = jail.git_identity(project)
+    env = jail.git_env(project)
     assert env["GIT_AUTHOR_NAME"] == "Ada Lovelace"
     assert env["GIT_AUTHOR_EMAIL"] == "ada@company.example"
 
 
 def test_half_an_identity_exports_half(project, git_config):
     git_config.write_text("[user]\n\tname = Ada Lovelace\n")
-    assert jail.git_identity(project) == {
+    assert jail.git_env(project) == {
         "GIT_AUTHOR_NAME": "Ada Lovelace",
         "GIT_COMMITTER_NAME": "Ada Lovelace",
-        "GIT_CONFIG_COUNT": "1",
-        "GIT_CONFIG_KEY_0": "user.name",
-        "GIT_CONFIG_VALUE_0": "Ada Lovelace",
+        **GIT_SETTINGS_ENV,
+        "GIT_CONFIG_KEY_3": "user.name",
+        "GIT_CONFIG_VALUE_3": "Ada Lovelace",
+        "GIT_CONFIG_COUNT": "4",
     }
 
 
+def ask_git(project: Path, env: dict[str, str], key: str) -> str:
+    return subprocess.run(
+        ["git", "-C", str(project), "config", key], env={**os.environ, **env}, capture_output=True, text=True
+    ).stdout
+
+
 @pytest.mark.parametrize("key, value", [("user.name", "Ada Lovelace"), ("user.email", "ada@example.org")])
-def test_git_config_answers_with_the_identity_where_no_config_holds_it(project, git_config, tmp_path, key, value):
+def test_git_config_answers_with_the_identity_where_no_config_holds_it(project, git_config, key, value):
     git_config.write_text("[user]\n\tname = Ada Lovelace\n\temail = ada@example.org\n")
-    identity = jail.git_identity(project)
+    env = jail.git_env(project)
     git_config.write_text("")
-    asked = subprocess.run(
-        ["git", "-C", str(project), "config", key], env={**os.environ, **identity}, capture_output=True, text=True
-    )
-    assert asked.stdout == value + "\n"
+    assert ask_git(project, env, key) == value + "\n"
 
 
-def test_a_host_without_an_identity_exports_none(project):
+def test_a_host_without_an_identity_exports_only_the_settings(project):
     assert jail.git_identity(project) == {}
+    assert jail.git_env(project) == GIT_SETTINGS_ENV
+
+
+@pytest.mark.parametrize("key, value", list(jail.GIT_SETTINGS.items()))
+def test_the_settings_outrank_the_config_of_the_repository(project, key, value):
+    subprocess.run(["git", "-C", str(project), "config", key, "1"], check=True)
+    assert ask_git(project, jail.git_env(project), key) == value + "\n"
+
+
+def add_worktree(project: Path, path: Path) -> Path:
+    """Adds a linked worktree at `path` and returns its record in `.git/worktrees`."""
+    subprocess.run(["git", "-C", str(project), "commit", "--quiet", "--allow-empty", "-m", "base"], check=True,
+                   env={**os.environ, **IDENTITY})
+    subprocess.run(["git", "-C", str(project), "worktree", "add", "--quiet", "--detach", str(path)], check=True)
+    return project / ".git" / "worktrees" / path.name
+
+
+IDENTITY = {"GIT_AUTHOR_NAME": "A", "GIT_AUTHOR_EMAIL": "a@a", "GIT_COMMITTER_NAME": "A", "GIT_COMMITTER_EMAIL": "a@a"}
+
+
+def test_git_gc_keeps_the_record_of_a_worktree_the_jail_does_not_see(project, tmp_path):
+    record = add_worktree(project, tmp_path / "shop-feature")
+    (tmp_path / "shop-feature").rename(tmp_path / "elsewhere")  # what the jail sees: no worktree there
+    old = 1_000_000_000
+    os.utime(record / "index", (old, old))
+    gc = ["git", "-C", str(project), "gc", "--quiet"]
+    subprocess.run(gc, check=True, env={**os.environ, **jail.git_env(project)})
+    assert record.is_dir()
+    subprocess.run(gc, check=True)
+    assert not record.exists()  # without the settings, the same gc deletes it
+
+
+def test_the_record_of_a_worktree_outside_the_mounts_is_read_only(home, project, tmp_path):
+    outside = add_worktree(project, tmp_path / "shop-feature")
+    run = home.worktrees(slug(project)) / "run"
+    run.mkdir(parents=True)
+    inside_runs = add_worktree(project, run / "1")
+    inside_project = add_worktree(project, project / "nested")
+    jail_ = jail.project_jail(home, project, "default", key_file(home))
+    readonly = {mount.target for mount in jail_.mounts if mount.readonly}
+    assert str(outside) in readonly
+    assert mounts(jail_)[str(outside)].source == outside
+    assert str(inside_runs) not in readonly
+    assert str(inside_project) not in readonly
+
+
+def test_a_record_without_a_readable_gitdir_is_read_only_and_a_linked_one_is_left_out(project, tmp_path):
+    records = project / ".git" / "worktrees"
+    (records / "lost").mkdir(parents=True)
+    (tmp_path / "target").mkdir()
+    (records / "linked").symlink_to(tmp_path / "target")
+    assert jail.hidden_worktree_records(project / ".git", (project,)) == [records / "lost"]
+
+
+def test_a_linked_worktrees_directory_stops_the_launch_before_anything_is_written(home, project, tmp_path):
+    target = tmp_path / "stand-in-home"
+    (target / ".ssh").mkdir(parents=True)
+    (target / ".crew").mkdir()
+    (project / ".git" / "worktrees").symlink_to(target)
+    with pytest.raises(CrewError) as error:
+        jail.project_jail(home, project, "default", key_file(home))
+    assert f"{project / '.git' / 'worktrees'} is a symbolic link" in error.value.message
+    assert not home.jail_home(slug(project)).exists()
+    assert not home.worktrees(slug(project)).exists()
+
+
+def test_a_repository_without_linked_worktrees_has_no_records_to_protect(project):
+    assert jail.hidden_worktree_records(project / ".git", (project,)) == []
 
 
 def test_the_maintain_jail_mounts_harness_and_all_memory_writable_and_no_project(home):

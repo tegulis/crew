@@ -8,7 +8,8 @@ These hold for every agent. No file of a project and no habit overrides them.
 
 ### Places
 
-- The project is the directory OpenCode started in. Its `.git/config` and `.git/hooks` are read-only.
+- The project is the directory OpenCode started in. Its `.git/config` and `.git/hooks` are read-only, and so is the
+  record in `.git/worktrees/` of each of the user's worktrees that the jail does not mount.
 - OpenCode gives you the project's root `AGENTS.md`, and a nested `AGENTS.md` or `CLAUDE.md` once you read a file in
   or below its directory. It loads no `CLAUDE.md` of the root, no skill of the project and nothing of a worktree:
   read those yourself where they apply.
@@ -33,6 +34,9 @@ These hold for every agent. No file of a project and no habit overrides them.
 - Never pull, and never merge or rebase onto a remote branch: a run starts from the commit `lead` names as `base`,
   and is delivered on it.
 - Never push and never open a pull request. `gh` is for reading.
+- Never run `git gc`, `git maintenance` or `git worktree prune`. Git takes a worktree the jail does not mount for a
+  deleted one, and these delete its record: the user's worktree breaks on the host. The jail turns off the automatic
+  `git gc`; do not turn it on.
 - Never move an existing branch (`git branch -f`) and never force a worktree away (`git worktree remove --force`).
   What Git refuses to do stays as it is and goes into the report.
 - The history a task starts with (`base`, the commits before it, every branch and tag of that moment) stays as it is

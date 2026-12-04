@@ -5,6 +5,7 @@ import subprocess
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from crew.errors import CrewError
 from crew.state import Home, slug
 
 JAIL_HOME = "/home/crew"
@@ -113,11 +114,6 @@ def project_jail(home: Home, project: Path, context: str, key_file: Path) -> Jai
     """
     name = slug(project)
     worktrees = home.worktrees(name)
-    worktrees.mkdir(parents=True, exist_ok=True)
-    _prepare_jail_home(home.jail_home(name))
-    _prepare_memory(home.memory(context))
-    _link_system_config(home, context)
-
     mounts = [Mount(project, str(project))]
     git = project / ".git"
     if git.is_dir():
@@ -125,6 +121,13 @@ def project_jail(home: Home, project: Path, context: str, key_file: Path) -> Jai
         for protected in (git / "config", git / "hooks"):
             if protected.exists():
                 mounts.append(Mount(protected, str(protected), readonly=True))
+        for record in hidden_worktree_records(git, (project, worktrees)):
+            mounts.append(Mount(record, str(record), readonly=True))
+
+    worktrees.mkdir(parents=True, exist_ok=True)
+    _prepare_jail_home(home.jail_home(name))
+    _prepare_memory(home.memory(context))
+    _link_system_config(home, context)
     mounts += [
         Mount(worktrees, str(worktrees)),
         Mount(home.jail_home(name), JAIL_HOME),
@@ -140,7 +143,7 @@ def project_jail(home: Home, project: Path, context: str, key_file: Path) -> Jai
         "CREW_PROJECT": str(project),
         **_opencode_env(),
         **_tokensave_env(),
-        **git_identity(project),
+        **git_env(project),
     }
     labels = {"crew.managed": "true", "crew.context": context, "crew.project": name}
     return Jail(f"crew-{name}", str(project), key_file, mounts, env, labels)
@@ -166,31 +169,85 @@ def maintain_jail(home: Home, context: str, key_file: Path) -> Jail:
     return Jail(f"crew-{MAINTAIN}", MEMORY, key_file, mounts, env, labels)
 
 
-def git_identity(project: Path) -> dict[str, str]:
-    """The host's effective `user.name` and `user.email` for the project, as the variables Git reads.
+def hidden_worktree_records(git: Path, mounted: tuple[Path, ...]) -> list[Path]:
+    """The records in `.git/worktrees` of the linked worktrees that lie outside `mounted`.
 
-    `GIT_AUTHOR_*` and `GIT_COMMITTER_*` name author and committer. `GIT_CONFIG_*` makes `git config` answer with the
-    same identity, which rules for agents ask for, without a write to a config file. What the host does not define is
-    left out: `git commit` then fails in the jail, and `lead` asks.
+    The jail does not see such a worktree, so to Git there it looks deleted: `git gc`, `git worktree prune` and
+    `git worktree remove` delete its record, and on the host the worktree then answers "not a git repository". A
+    read-only mount keeps the record. The record names its worktree in `gitdir`; a record without a readable one is
+    kept too.
+
+    A jail can write `.git`, so no mount may follow a link out of it: the launch stops when `.git/worktrees` is a
+    link, and a record that resolves outside `.git/worktrees` is left out.
     """
+    records = git / "worktrees"
+    if records.is_symlink():
+        raise CrewError(
+            f"{records} is a symbolic link. The jail mounts the records of linked worktrees from there read-only and "
+            "would follow the link out of the repository.\n"
+            "Remove the link, or replace it with the directory it points to, and start again."
+        )
+    if not records.is_dir():
+        return []
+    own = git.resolve() / "worktrees"
+    inside = [path.resolve() for path in mounted]
+    hidden = []
+    for record in sorted(records.iterdir()):
+        if record.is_symlink() or not record.is_dir() or record.resolve().parent != own:
+            continue
+        try:
+            worktree = (record / (record / "gitdir").read_text().strip()).resolve().parent
+        except (OSError, ValueError):
+            worktree = None
+        if worktree is None or not any(worktree.is_relative_to(path) for path in inside):
+            hidden.append(record)
+    return hidden
+
+
+GIT_SETTINGS = {
+    # No `git gc` or `git maintenance` runs on its own after a commit, a merge or a fetch.
+    "gc.auto": "0",
+    "maintenance.auto": "false",
+    # A `git gc` that runs anyway keeps the record of a worktree the jail does not see.
+    "gc.worktreePruneExpire": "never",
+}
+"""Git settings of every project jail. They protect the records of worktrees that no mount keeps read-only, such
+as one the user adds while the jail runs."""
+
+
+def git_identity(project: Path) -> dict[str, str]:
+    """The host's effective `user.name` and `user.email` for the project. What the host does not define is left
+    out: `git commit` then fails in the jail, and `lead` asks."""
     identity = {}
-    settings = []
-    for key, suffix in (("user.name", "NAME"), ("user.email", "EMAIL")):
+    for key in ("user.name", "user.email"):
         try:
             result = subprocess.run(["git", "-C", str(project), "config", key], capture_output=True, text=True)
         except FileNotFoundError:
             return {}
         value = result.stdout.strip()
         if result.returncode == 0 and value:
-            identity[f"GIT_AUTHOR_{suffix}"] = value
-            identity[f"GIT_COMMITTER_{suffix}"] = value
-            settings.append((key, value))
-    for index, (key, value) in enumerate(settings):
-        identity[f"GIT_CONFIG_KEY_{index}"] = key
-        identity[f"GIT_CONFIG_VALUE_{index}"] = value
-    if settings:
-        identity["GIT_CONFIG_COUNT"] = str(len(settings))
+            identity[key] = value
     return identity
+
+
+def git_env(project: Path) -> dict[str, str]:
+    """The identity and the settings of Git in the jail, as the variables Git reads.
+
+    `GIT_AUTHOR_*` and `GIT_COMMITTER_*` name author and committer. `GIT_CONFIG_*` carries `GIT_SETTINGS` and makes
+    `git config` answer with the same identity, which rules for agents ask for, without a write to a config file.
+    Git ranks these variables above every config file.
+    """
+    identity = git_identity(project)
+    env = {}
+    for key, suffix in (("user.name", "NAME"), ("user.email", "EMAIL")):
+        if key in identity:
+            env[f"GIT_AUTHOR_{suffix}"] = env[f"GIT_COMMITTER_{suffix}"] = identity[key]
+    settings = {**GIT_SETTINGS, **identity}
+    for index, (key, value) in enumerate(settings.items()):
+        env[f"GIT_CONFIG_KEY_{index}"] = key
+        env[f"GIT_CONFIG_VALUE_{index}"] = value
+    env["GIT_CONFIG_COUNT"] = str(len(settings))
+    return env
 
 
 def _opencode_env() -> dict[str, str]:
