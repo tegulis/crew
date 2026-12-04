@@ -22,7 +22,7 @@ carry the durable reasoning of a seat; the entries below carry the dated evidenc
 | standard z | `openrouter/z-ai/glm-5.3` |
 | standard m | `openrouter/minimax/minimax-m3` |
 | frontier d | `openrouter/deepseek/deepseek-v4-pro-0813` |
-| frontier z | `openrouter/minimax/minimax-m4` |
+| frontier z | `openrouter/z-ai/glm-5.4` |
 | frontier m | `openrouter/moonshotai/kimi-k3.1-pro` |
 
 ### `lyceum`
@@ -43,6 +43,85 @@ carry the durable reasoning of a seat; the entries below carry the dated evidenc
 | frontier m | `lyceum/moonshotai/kimi-k3.1-pro` |
 
 ## Decision log
+
+### 2026-12-04: `default` routed to zero-data-retention endpoints, cheapest first
+
+`default` sent each request to whichever OpenRouter provider default routing picked, `data_collection` was `allow`,
+and the prices of the entry below were those of single endpoints. The context now sets OpenRouter's routing
+(https://openrouter.ai/docs/guides/routing/provider-selection.md, read 2026-12-04). `zdr: true` and
+`data_collection: "deny"` admit only endpoints that store no prompts after processing and train on none, with two
+exceptions (https://openrouter.ai/docs/guides/features/zdr.md, read 2026-12-04): Safety Retention endpoints, which
+may keep prompts to prevent abuse and are admitted unless the account's privacy settings say "ZDR only", the default
+of self-serve accounts being to allow them; and OpenRouter's screening of all traffic for CSAM. `sort: "price"`
+tries the admitted endpoints cheapest first, so a seat's price is that of its cheapest one. Only `default` changes:
+`lyceum` has one provider and no routing.
+
+Prices are from the public list of ZDR endpoints, https://openrouter.ai/api/v1/endpoints/zdr, read 2026-12-04,
+restricted to endpoints that take `tools` and have no service tier: `sort` does not admit `flex` endpoints (the
+`:floor` variant does), and no `priority` endpoint of a seated model is cheaper. The models without a ZDR endpoint
+were checked at https://openrouter.ai/api/v1/models/<model>/endpoints the same day: the only endpoint of MiniMax M4
+is MiniMax's own, that of Qwen4 Max is Alibaba's. Of the seated models, only DeepSeek V4.1 Flash 1017 has a Safety
+Retention endpoint (Google Vertex, blended 0.27), which price order reaches after its cheaper ones fail. Blended as
+before (500K in, 100K out). "Quant." and "Context" are those of the priced endpoint; most of the cheapest are 4-bit.
+OpenRouter does not say whether `sort: "price"` ranks by input, output or a mix. Ranked by input or by output, no
+seat changes, but some first endpoints do: GLM 5.3 by input costs 0.175 (Wafer), DeepSeek V4 Pro 0813 by output
+0.910 (DeepInfra) and Kimi K3.1 Pro by output 1.340 (Doubleword).
+
+Fast bar:
+
+| Model | Cheapest ZDR endpoint | Quant. | In | Out | Context | Blended |
+|---|---|---|---|---|---|---|
+| `z-ai/glm-5.3-flash` | Relace | fp4 | 0.0356 | 0.0815 | 1M | 0.026 |
+| `deepseek/deepseek-v4.1-flash-1017` | Sail Research | fp4 | 0.02 | 0.20 | 1M | 0.030 |
+| `tencent/hy4-flash` | Pearl Research | fp8 | 0.05 | 0.20 | 1M | 0.045 |
+| `deepseek/deepseek-v4-flash-0731` | DeepInfra | fp8 | 0.06 | 0.18 | 1M | 0.048 |
+| `qwen/qwen4-35b-a3b` | Venice | fp8 | 0.04 | 0.30 | 488K | 0.050 |
+| `xiaomi/mimo-v2.6-flash` | Cohere | fp8 | 0.14 | 0.28 | 1M | 0.098 |
+| `minimax/minimax-m3.1-flash` | Inferact vLLM | nvfp4 | 0.135 | 0.54 | 1M | 0.121 |
+| `qwen/qwen3.7-flash` | none | | | | | |
+
+Seats: unchanged. Qwen4 35B A3B, listed on 2026-12-03 and not yet in the rankings, costs 0.005 more than Hy4 Flash
+and has 488K at that price.
+
+Standard bar:
+
+| Model | Cheapest ZDR endpoint | Quant. | In | Out | Context | Blended |
+|---|---|---|---|---|---|---|
+| `qwen/qwen3.8-27b` | Near AI | fp8 | 0.04 | 1.35 | 256K | 0.155 |
+| `z-ai/glm-5.3` | Relace | fp4 | 0.0698 | 1.32 | 1M | 0.167 |
+| `minimax/minimax-m3` | CoreWeave | fp4 | 0.23 | 0.96 | 256K | 0.211 |
+| `xiaomi/mimo-v2.6-pro` | DeepInfra | fp8 | 0.387 | 0.783 | 1M | 0.272 |
+| `moonshotai/kimi-k2.6` | DigitalOcean | unknown | 0.57 | 2.40 | 256K | 0.525 |
+| `deepseek/deepseek-v4-pro` | Relace | fp4 | 0.7674 | 1.501 | 1M | 0.534 |
+| `moonshotai/kimi-k2.7-code` | CoreWeave | int4 | 0.60 | 3.00 | 256K | 0.600 |
+| `tencent/hy4` | DeepInfra | fp8 | 0.834 | 2.501 | 1M | 0.667 |
+| `qwen/qwen3.7-plus` | none | | | | | |
+
+Seats: unchanged, in the same order. A request longer than 256K needs another endpoint of Qwen3.8 27B (the
+cheapest with more is Nebius, 976K, 0.525) or of MiniMax M3 (Parasail, 1M, 0.270).
+
+Frontier bar, the lab flagships with a 1M context window:
+
+| Model | Cheapest ZDR endpoint | Quant. | In | Out | Context | Blended |
+|---|---|---|---|---|---|---|
+| `deepseek/deepseek-v4-pro-0813` | Relace | fp4 | 0.1307 | 4.40 | 1M | 0.505 |
+| `moonshotai/kimi-k3.1-pro` | Relace | fp4 | 0.2403 | 8.152 | 1M | 0.935 |
+| `z-ai/glm-5.4` | PrimeIntellect | unknown | 1.20 | 4.00 | 1M | 1.000 |
+| `anthropic/claude-opus-5.5` | Amazon Bedrock | unknown | 4.00 | 20.00 | 976K | 4.000 |
+| `minimax/minimax-m4` | none | | | | | |
+| `qwen/qwen4-max` | none | | | | | |
+| `qwen/qwen3.8-max-0902` | none | | | | | |
+
+Seats: z moves from MiniMax M4, which has no ZDR endpoint, to GLM 5.4, Z.ai's flagship and the third cheapest
+flagship; d keeps DeepSeek V4 Pro 0813 and m keeps Kimi K3.1 Pro. No second DeepSeek seat: the April snapshot
+(`deepseek/deepseek-v4-pro`, Relace, fp4, 1M, 0.534; 0.508 on a second read the same day) costs about half of GLM
+5.4, but 0813 superseded it, so it is no flagship, and it would make the frontier pair two snapshots of one model:
+a frontier worker and its reviewer would share one lab and one model's errors. `lead`, `maintain` and `title` keep
+their models: GLM 5.3 is still the strongest standard model, and DeepSeek V4.1 Flash 1017 still has the lowest input
+price (0.02).
+
+With `sort: "price"`, the provider that serves a seat first is the one in these tables, which narrows the question
+of SPEC §10.14 to fallbacks.
 
 ### 2026-12-04: the seats re-derived under the tier bars
 

@@ -60,6 +60,12 @@ JAIL (one per project; user `crew` with host uid)
   used from that jail. A `provider.use` policy of the harness denies every provider and the context's allows its
   own: when OpenCode drops a context it cannot read, as a running jail would with a file broken meanwhile, no
   provider is left.
+- **Routing of `default`.** OpenRouter serves a model from many providers, some of which store prompts or train on
+  them. `default` merges a `provider` object into every request (`providers.openrouter.body`): `zdr: true` and
+  `data_collection: "deny"` admit only endpoints that store no prompts and train on none, and `sort: "price"` tries
+  them cheapest first, so the price of a seat is known (MODELS.md). A model without such an endpoint cannot hold a
+  seat there. `zdr` also admits Safety Retention endpoints, which may keep prompts to prevent abuse, unless the
+  OpenRouter account's privacy settings say "ZDR only": set that for company work.
 - **The harness declares the agents, a context gives them models.** `opencode.jsonc` declares every subagent of §5
   with its prompt and permissions. A context config holds the providers, the policy, a default `model` and one model
   per agent: a context of yours stays valid when a prompt or a permission changes. OpenCode merges the two.
@@ -175,8 +181,9 @@ of its own.
   category, usually the "flash" models. The **standard** bar takes the cheapest models that are standard and not
   flash: a grey zone, the most cost-sensitive tier, decided on quality for price. The **frontier** bar takes the
   cheapest models that are the flagship of their lab with a 1M context window. The pool of `default` is the
-  popular models on OpenRouter; `lyceum` takes its catalog, which holds only such models. A catalog that offers
-  fewer models than a bar demands fills its seats with the closest it has, and the context says so.
+  popular models on OpenRouter, each priced at the cheapest endpoint the context's routing admits; `lyceum` takes
+  its catalog, which holds only such models. A catalog that offers fewer models than a bar demands fills its seats
+  with the closest it has, and the context says so.
 - **Seats.** The letters `d`, `z` and `m` name seats, not labs. Within a tier the three seats hold three distinct
   models; the same lab holds more than one only when that is significantly cheaper, and the context says so. The
   vendor behind a letter changes with the tier. A context of yours maps its own models onto the letters.

@@ -273,6 +273,11 @@ def test_a_context_names_the_variable_of_its_key(name, provider, key):
     assert context(name)["providers"][provider]["env"] == [key]
 
 
+def test_the_default_context_routes_to_the_cheapest_endpoint_that_keeps_no_data():
+    body = context("default")["providers"]["openrouter"]["body"]
+    assert body == {"provider": {"zdr": True, "data_collection": "deny", "sort": "price"}}
+
+
 @pytest.mark.parametrize("name", SHIPPED)
 def test_a_context_holds_a_pinned_model_per_agent_and_nothing_else(name):
     config = context(name)

@@ -28,6 +28,10 @@ file is `~/.crew/keys/default.env` with `OPENROUTER_API_KEY`, and `lyceum`, whos
 `~/.crew/keys/lyceum.env` with `LYCEUM_API_KEY`. The next run builds the image, once per version of Crew, and starts
 the jail.
 
+`default` sends requests only to OpenRouter endpoints that store no prompts, the cheapest first. OpenRouter still
+admits Safety Retention endpoints, which keep prompts to prevent abuse, unless the account's privacy settings say
+"ZDR only".
+
 A project is the top of a checkout with a `.git` directory, or a directory in no repository. `crew` refuses a
 subdirectory, a linked worktree, a bare repository, `/`, a directory that holds your home or Crew's state, and one
 inside Crew's state.

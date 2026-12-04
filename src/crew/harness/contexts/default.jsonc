@@ -5,7 +5,16 @@
   // version. A context of your own is a copy under another name: it stays.
   // Key file: ~/.crew/keys/default.env with OPENROUTER_API_KEY. GH_TOKEN is optional.
   "providers": {
-    "openrouter": { "env": ["OPENROUTER_API_KEY"] }
+    "openrouter": {
+      "env": ["OPENROUTER_API_KEY"],
+      // OpenRouter's routing, merged into every request. `zdr` and `data_collection` keep code away from endpoints
+      // that store it or train on it, except Safety Retention endpoints, which keep it to prevent abuse: "ZDR only"
+      // in the account's privacy settings excludes those too. `sort` tries the admitted endpoints in order of
+      // price, the prices MODELS.md derives the seats from.
+      "body": {
+        "provider": { "zdr": true, "data_collection": "deny", "sort": "price" }
+      }
+    }
   },
 
   // This file ranks above the harness's config, which denies every provider. The jail reads no config of a
@@ -57,13 +66,12 @@
     "reviewer-standard-m":   { "model": "openrouter/minimax/minimax-m3" },
     "judge-standard-m":      { "model": "openrouter/minimax/minimax-m3" },
 
-    // Frontier bar: the cheapest lab flagships with a 1M context window. The z seat takes MiniMax's flagship;
-    // a second DeepSeek snapshot would save little and pair the same model with itself. The frontier tier has
-    // no judge.
+    // Frontier bar: the cheapest lab flagships with a 1M context window. The z seat takes Z.ai's flagship:
+    // MiniMax's has no endpoint the routing above allows. The frontier tier has no judge.
     "worker-frontier-d":     { "model": "openrouter/deepseek/deepseek-v4-pro-0813" },
     "reviewer-frontier-d":   { "model": "openrouter/deepseek/deepseek-v4-pro-0813" },
-    "worker-frontier-z":     { "model": "openrouter/minimax/minimax-m4" },
-    "reviewer-frontier-z":   { "model": "openrouter/minimax/minimax-m4" },
+    "worker-frontier-z":     { "model": "openrouter/z-ai/glm-5.4" },
+    "reviewer-frontier-z":   { "model": "openrouter/z-ai/glm-5.4" },
     "worker-frontier-m":     { "model": "openrouter/moonshotai/kimi-k3.1-pro" },
     "reviewer-frontier-m":   { "model": "openrouter/moonshotai/kimi-k3.1-pro" }
   }
