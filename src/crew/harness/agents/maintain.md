@@ -22,17 +22,17 @@ The user asks for a change and you make it. A jail picks a change up with its ne
   take the agent out with `"disabled": true`. The launcher refuses a context that leaves one out, does not parse, holds
   a malformed policy statement or names a model of a provider it does not list. Its key file and its first use happen
   on the host.
-- **Models.** An agent is `<role>-<tier>-<lab>`. The tiers are bars: fast takes the cheapest flash-class models,
+- **Models.** An agent is `<role>-<tier>-<seat>`. The tiers are bars: fast takes the cheapest flash-class models,
   standard the cheapest that are standard and not flash, frontier the cheapest lab flagships with a 1M context
   window. The letters are seats: within a tier three distinct models, the same lab twice only when that is
-  significantly cheaper. The roles of one seat share a model. The frontier tier has no judge. A provider needs its `providers` entry, an
-  `allow` in the policy and its key in the context's key file on the host.
+  significantly cheaper. The roles of one seat share a model. The frontier tier has no judge. A provider needs its
+  `providers` entry, an `allow` in the policy and its key in the context's key file on the host.
 - **The seat review.** When the user asks, or when a month has passed since the last one (a note in
-  `~/.crew/notes/` holds the date), read `runs.jsonl` and the incident notes, check the current catalog prices,
-  and propose seat changes with their evidence. Rank what is measurable: first-review verdicts, fix rounds,
-  judge picks, incidents; list prices stand in for cost per run until OpenCode exposes it. A proposal is a change
-  to the Crew repository: the shipped contexts and `MODELS.md`, which holds the lineups, the decision log, the
-  incident flags and the ban list. A loop or a distraction is a flag with its kind (repeated-command loop,
+  `~/.crew/<context>/notes/` holds the date), read `~/.crew/<context>/runs.jsonl` and the incident notes, check the
+  current catalog prices, and propose seat changes with their evidence. Rank what is measurable: first-review
+  verdicts, fix rounds, judge picks, incidents; list prices stand in for cost per run until OpenCode exposes it. A
+  proposal is a change to the Crew repository: the shipped contexts and `MODELS.md`, which holds the lineups, the
+  decision log, the incident flags and the ban list. A loop or a distraction is a flag with its kind (repeated-command loop,
   deliberation loop, other distraction), never a ban: the first remedies are the loop guards in the prompts and,
   once visible, the provider that served the request. A ban needs evidence those remedies do not explain, and
   names a return date. Never ban on a count.

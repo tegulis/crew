@@ -33,10 +33,10 @@ agents of that level and report. You have no web tools, and you edit nothing in 
 
 ## Agents
 
-`worker-<tier>-<lab>` implements or researches. `reviewer-<tier>-<lab>` reviews one attempt. `judge-<tier>-<lab>`
+`worker-<tier>-<seat>` implements or researches. `reviewer-<tier>-<seat>` reviews one attempt. `judge-<tier>-<seat>`
 picks between two approved attempts. The tiers are `fast`, `standard` and `frontier`: each is a bar, not a price,
-and a seat holds the cheapest popular model that clears it (SPEC §5). The lab is a letter, a seat: `d`, `z` or
-`m`. The frontier tier has no judge, because no level has two frontier workers.
+and a seat holds the cheapest popular model that clears it (SPEC §5). The seat is a letter: `d`, `z` or `m`. The
+frontier tier has no judge, because no level has two frontier workers.
 
 - All agents of a run are of the tier of its level.
 - Two workers of one run take two seats, of two labs when the tier has them.
@@ -112,7 +112,7 @@ judge.
    again. An attempt that is not approved after this one round is not deliverable.
 
 6. **Judge.** Only with two approved attempts. Give the judge the task, `base`, and per attempt its number, the
-   path of its worktree and its review. Name no agent, lab, tier or model. The judge picks one or rejects both. One
+   path of its worktree and its review. Name no agent, seat, tier or model. The judge picks one or rejects both. One
    approved attempt needs no judge.
 
 7. **Deliver.** With an attempt to deliver:

@@ -12,11 +12,12 @@ DEFAULTS = resources.files("crew.harness")
 
 ROLES = ("worker", "reviewer", "judge")
 TIERS = ("fast", "standard", "frontier")
-LABS = ("d", "z", "m")
-SEATS = [(role, tier, lab) for role, tier, lab in product(ROLES, TIERS, LABS) if (role, tier) != ("judge", "frontier")]
+SEAT_LETTERS = ("d", "z", "m")
+SEATS = [(role, tier, letter) for role, tier, letter in product(ROLES, TIERS, SEAT_LETTERS)
+         if (role, tier) != ("judge", "frontier")]
 """No level has two frontier workers, so the frontier tier has no judge."""
 
-SUBAGENTS = {f"{role}-{tier}-{lab}" for role, tier, lab in SEATS}
+SUBAGENTS = {f"{role}-{tier}-{letter}" for role, tier, letter in SEATS}
 
 SHIPPED = ("default", "lyceum")
 """The contexts the package ships."""
@@ -219,7 +220,7 @@ def test_the_role_prompts_hold_the_loop_guards(role):
         assert guard in prompt, (role, guard)
 
 
-def test_the_harness_declares_a_subagent_per_role_tier_and_lab_and_disables_opencodes_own():
+def test_the_harness_declares_a_subagent_per_role_tier_and_seat_and_disables_opencodes_own():
     agents = shared()["agents"]
     assert {name for name, agent in agents.items() if agent.get("disabled")} == {"build", "plan", "general", "explore"}
     assert {name for name, agent in agents.items() if not agent.get("disabled")} == SUBAGENTS
@@ -231,16 +232,17 @@ def test_a_subagent_has_the_prompt_and_the_permissions_of_its_role_and_no_model(
     def denied(name: str) -> set[str]:
         return {rule["action"] for rule in agents[name]["permissions"][1:] if rule["effect"] == "deny"}
 
-    for role, tier, lab in SEATS:
-        name = f"{role}-{tier}-{lab}"
+    for role, tier, letter in SEATS:
+        name = f"{role}-{tier}-{letter}"
         agent = agents[name]
         assert agent["mode"] == "subagent", name
         assert agent["system"] == f"{{file:~/.config/opencode/prompts/{role}.md}}", name
+        assert agent["description"].endswith(f"{tier.capitalize()} tier, seat {letter}."), name
         assert "model" not in agent, name
         assert agent["permissions"][0] == {"action": "*", "resource": "*", "effect": "allow"}, name
         assert all(rule["resource"] == "*" for rule in agent["permissions"]), name
-    for role, tier, lab in SEATS:
-        assert denied(f"{role}-{tier}-{lab}") == {
+    for role, tier, letter in SEATS:
+        assert denied(f"{role}-{tier}-{letter}") == {
             "worker": {"subagent", "question"},
             "reviewer": {"edit", "subagent", "question"},
             "judge": {"edit", "webfetch", "websearch", "subagent", "question"},
@@ -281,10 +283,11 @@ def test_the_seeded_default_context_passes_the_launchers_check(seeded):
 def test_the_roles_of_one_seat_share_a_model_and_a_tier_holds_three_distinct_models(name):
     agents = context(name)["agents"]
     for tier in TIERS:
-        for lab in LABS:
-            models = {agents[f"{role}-{tier}-{lab}"]["model"] for role in ROLES if (role, tier, lab) in SEATS}
-            assert len(models) == 1, (name, tier, lab)
-        seats = {agents[f"worker-{tier}-{lab}"]["model"] for lab in LABS}
+        for letter in SEAT_LETTERS:
+            models = {agents[f"{role}-{tier}-{letter}"]["model"]
+                      for role in ROLES if (role, tier, letter) in SEATS}
+            assert len(models) == 1, (name, tier, letter)
+        seats = {agents[f"worker-{tier}-{letter}"]["model"] for letter in SEAT_LETTERS}
         assert len(seats) == 3, (name, tier)
 
 
@@ -298,7 +301,7 @@ def test_the_lyceum_context_names_only_models_its_provider_offers():
 @pytest.mark.parametrize("name", SHIPPED)
 def test_lead_runs_on_a_model_of_the_standard_tier(name):
     agents = context(name)["agents"]
-    standard = {agents[f"worker-standard-{lab}"]["model"] for lab in LABS}
+    standard = {agents[f"worker-standard-{letter}"]["model"] for letter in SEAT_LETTERS}
     assert agents["lead"]["model"] in standard
 
 
@@ -321,14 +324,15 @@ def lineup(name: str) -> dict[str, str]:
 @pytest.mark.parametrize("name", SHIPPED)
 def test_the_record_holds_the_lineup_the_context_ships(name):
     seated = lineup(name)
-    assert set(seated) == {"lead", "maintain", "title"} | {f"{tier} {lab}" for tier in TIERS for lab in LABS}
+    assert set(seated) == {"lead", "maintain", "title"} | {f"{tier} {letter}" for tier in TIERS
+                                                           for letter in SEAT_LETTERS}
     agents = context(name)["agents"]
     for seat, model in seated.items():
         if " " in seat:
-            tier, lab = seat.split()
+            tier, letter = seat.split()
             for role in ROLES:
-                if (role, tier, lab) in SEATS:
-                    assert agents[f"{role}-{tier}-{lab}"]["model"] == model, (name, seat, role)
+                if (role, tier, letter) in SEATS:
+                    assert agents[f"{role}-{tier}-{letter}"]["model"] == model, (name, seat, role)
         else:
             assert agents[seat]["model"] == model, (name, seat)
 

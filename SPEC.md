@@ -143,10 +143,13 @@ Stock OpenCode agents; the only per-agent settings are a prompt, a model and per
 | Agent | Mode | Model | Permissions |
 |---|---|---|---|
 | `lead` | primary, default | one model of the standard tier | shell; subagents; no web; `edit` allowed only under `~/.crew/**` |
-| `worker-<tier>-<lab>` | subagent | the model of that seat | edit, shell, web: the jail is the boundary |
-| `reviewer-<tier>-<lab>` | subagent | the same model as that worker | read, shell, web; no edit |
-| `judge-<tier>-<lab>` | subagent, fast and standard tier | the same model as that worker | read, shell; no edit, no web |
+| `worker-<tier>-<seat>` | subagent | the model of that seat | edit, shell, web: the jail is the boundary |
+| `reviewer-<tier>-<seat>` | subagent | the same model as that worker | read, shell, web; no edit |
+| `judge-<tier>-<seat>` | subagent, fast and standard tier | the same model as that worker | read, shell; no edit, no web |
 | `maintain` | primary, default in `--maintain` | same as `lead` | edit, shell, web |
+
+The shipped contexts also give a model to `title`, OpenCode's session-naming agent; it has no prompt or permissions
+of its own.
 
 - **Tiers are bars, not price bands.** Each tier takes the cheapest models that clear its bar, from the popular
   models of the popular labs (DeepSeek, Z.ai, Moonshot, MiniMax, Qwen, Tencent and the like); a cheaper model of
@@ -178,11 +181,11 @@ Stock OpenCode agents; the only per-agent settings are a prompt, a model and per
   This section holds the rules, the record holds the state, and a growing log does not belong in a design
   document. Every seat change is a change to this repository.
 - **The seat review.** In `crew --maintain`, on your word or when a month has passed since the last review (a
-  note in `~/.crew/notes/` holds the date), `maintain` reads `runs.jsonl` and the incident notes, checks the
-  current catalog prices, and proposes seat changes with their evidence. It ranks what is measurable today:
-  first-review verdicts, fix rounds, judge picks, incidents; cost per run is not exposed yet (§10.13), so the
-  ranking leans on list prices until it closes. The aim is an average coding session at subscription economics, a
-  ~100 USD a month flat plan as the reference, without sacrificing quality.
+  note in `~/.crew/<context>/notes/` holds the date), `maintain` reads `~/.crew/<context>/runs.jsonl` and the
+  incident notes, checks the current catalog prices, and proposes seat changes with their evidence. It ranks what is
+  measurable today: first-review verdicts, fix rounds, judge picks, incidents; cost per run is not exposed yet
+  (§10.13), so the ranking leans on list prices until it closes. The aim is an average coding session at subscription
+  economics, a ~100 USD a month flat plan as the reference, without sacrificing quality.
 - **Incidents and bans.** A loop or a distraction is recorded as a flag with its kind: repeated-command loop,
   deliberation loop, other distraction. A flag never bans on its own. The first remedies are not the model: the
   loop guards above, and the serving provider behind the request once it is visible (§10.14), because a

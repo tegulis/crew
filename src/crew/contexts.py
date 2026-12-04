@@ -70,7 +70,7 @@ def require_models(home: Home, context: str) -> None:
     """Stops when the context's config is broken, or an agent would run on a model nobody chose for it.
 
     OpenCode drops a file it cannot parse and a statement or an agent's model it does not accept, and goes on
-    without them. An agent without a model falls back to the default one, and two labs that should differ are one.
+    without them. An agent without a model falls back to the default one, and two seats that should differ are one.
     """
     missing = unpinned(home, context)
     path = home.context_config(context)
