@@ -7,9 +7,9 @@ for OpenCode.
 
 A team of AI "junior developers" you can point at any project, personal or company work.
 
-- `lead` decides per task how much it needs: an answer, one worker, or competing workers from different labs.
-- Code is never delivered unreviewed: two workers compete, a model of another lab reviews each, and a judge from a lab
-  that took no part picks.
+- `lead` decides per task how much it needs: an answer, one worker, or competing workers from different seats.
+- Code is never delivered unreviewed: two workers compete, a model of another seat reviews each, and a judge from a
+  seat that took no part picks.
 - Effort grows in levels (§6): more attempts on a lower tier come before a higher one.
 - Work happens in external Git worktrees inside a per-project container jail. Nothing Crew-specific is written into a
   repository.
@@ -60,8 +60,8 @@ JAIL (one per project; user `crew` with host uid)
   own: when OpenCode drops a context it cannot read, as a running jail would with a file broken meanwhile, no
   provider is left.
 - **The harness declares the agents, a context gives them models.** `opencode.jsonc` declares every subagent of §5
-  with its prompt and permissions. A context config holds the providers, the policy and one model per agent, and
-  nothing else: a context of yours stays valid when a prompt or a permission changes. OpenCode merges the two.
+  with its prompt and permissions. A context config holds the providers, the policy, a default `model` and one model
+  per agent: a context of yours stays valid when a prompt or a permission changes. OpenCode merges the two.
 - **No project config.** Both jails set `OPENCODE_DISABLE_PROJECT_CONFIG`: a repository's `opencode.json` or
   `.opencode/` could otherwise replace agents, permissions and provider URLs, and start plugins and MCP servers with
   the keys in reach. The switch drops the project's instructions too, so the harness names `$CREW_PROJECT/AGENTS.md`
@@ -106,12 +106,12 @@ Python with Click, installed as the command `crew`. It needs Docker and Git on t
   copy without asking: new files arrive, old files go, edits are lost. Only the context files the package does not
   ship stay. A change that should last is made in the Crew repository.
 - **Context check.** OpenCode goes on without a config it cannot parse and without a statement or a model it does
-  not accept. So the launch stops when the harness's `opencode.jsonc` or the context's config is missing or does not
-  parse, when a policy statement is not well formed, when a `model` is not a `provider/model` of the context's
-  `providers`, and when the context gives no model to an agent the harness declares. A context takes an agent out
-  with `"disabled": true`.
+  not accept. So the launch stops when the harness's `opencode.jsonc` or the context's config is missing, does not
+  parse or is not of the shape it expects, when a policy statement is not well formed, when a `model` is not a
+  `provider/model` of the context's `providers`, and when the context gives no model to an agent the harness declares.
+  A context takes an agent out with `"disabled": true`.
 - **Context names.** A context name is a file name: it starts with a letter or a digit and holds only letters,
-  digits, dots, underscores and dashes, and it is never `..`. The launch stops when `--context` names anything else.
+  digits, dots, underscores and dashes, and it holds no `..`. The launch stops when `--context` names anything else.
   A binding that holds a name the harness cannot use, or one it no longer defines, stops with the instructions of a
   rebind, `crew --context <name> <project>`, which performs it.
 - **Image.** One image, `crew:<version>`, built when missing: `debian:trixie-slim` with Git, `gh`, a pinned OpenCode
@@ -123,18 +123,18 @@ Python with Click, installed as the command `crew`. It needs Docker and Git on t
   keeps its result in the build cache, where `docker run` does not find it, so the build passes `--load` when Buildx
   is present.
 - **Jail.** `docker run --rm`, named `crew-<slug>`. The slug is `<directory name, cut to 48 characters>-<first 8
-  hex digits of the SHA-256 of the path>`. A second launch for a project whose jail runs is refused, with the name
-  of the container. The jail runs as the uid and gid the image was built with (`--user`), and carries the labels
-  `crew.managed=true`, `crew.context=<context>` and `crew.project=<slug>`, or `crew.mode=maintain` in
-  `crew --maintain`. A jail has no capabilities and cannot gain privileges. It gets 3/8 of the CPUs and half of the
-  memory of the Docker host, and 1024 processes.
+  hex digits of the SHA-256 of the path>`. A second launch for a project, or a second maintain session, whose
+  container runs is refused, with the name of the container. The jail runs as the uid and gid the image was built
+  with (`--user`), and carries the labels `crew.managed=true`, `crew.context=<context>` and `crew.project=<slug>`,
+  or `crew.mode=maintain` in `crew --maintain`. A jail has no capabilities and cannot gain privileges. It gets 3/8 of
+  the CPUs and half of the memory of the Docker host, and 1024 processes.
 - **Key file.** The launch stops with instructions when `keys/<context>.env` is missing, when group or others can
   read it, and when the owner cannot read it. `gh` reads `GH_TOKEN` from it when present.
 - **Tokensave** runs as an MCP server in the jail and keeps its index and its configuration in the jail's home
   (`TOKENSAVE_STATE_DIR`, `TOKENSAVE_USER_CONFIG_DIR`), outside the checkout. It indexes the project's checkout while
   a run's work is in worktrees, and an agent's `edit` permission does not cover MCP tools. `tool.use` policies of the
-  harness therefore deny its tools to every agent and allow by name those it marks read-only. The prompts tell agents
-  to read a worktree from its files.
+  harness therefore deny its tools to every agent and allow by name those it marks read-only. The jail rules tell
+  agents to read a worktree from its files.
 
 ## 5. Agents and models
 
@@ -274,6 +274,9 @@ states what was and was not run.
 | `~/.crew/notes/*.md` | One lesson per file, stamped with date and repository | On demand |
 | `~/.crew/runs.jsonl` | One line per run; the seat review (§5) reads it to judge which models earn their slot | By you, in `crew --maintain` |
 
+The memory paths are those of a project jail. `crew --maintain` mounts all of `~/.crew/memory/` at `~/.crew`, so a
+context's memory is `~/.crew/<context>/` there, and no `preferences.md` is loaded.
+
 - Agents write memory with ordinary tools: append a line to `preferences.md`, or create a new file in `notes/`. No
   tool, no filter.
 - Always-loaded text stays short and curated; bloated context files raise cost without improving success [R1]. The
@@ -284,7 +287,7 @@ states what was and was not run.
 
 ## 8. Accepted risks
 
-- **The flow is prompted, not enforced.** `lead` can pick a wrong level, skip a review or mis-assign a lab. The
+- **The flow is prompted, not enforced.** `lead` can pick a wrong level, skip a review or mis-assign a seat. The
   summary and `runs.jsonl` make that visible; nothing prevents it.
 - **Provider keys are readable inside the jail**, like any secret in `<project>`. A hostile repository could
   exfiltrate the keys of its own context. Use dedicated keys with provider-side spend caps. Keys of other contexts
@@ -320,7 +323,7 @@ states what was and was not run.
    and a judge from a lab that took no part. It produces a delivery branch, and the summary lists the commands the
    reviewers ran. The host checkout's working tree is unchanged and contains no Crew files.
 6. A deliberately flawed attempt gets `fix`, is revised once in the same worktree, and is re-reviewed.
-7. The judge prompt contains no agent or model names, and exactly one attempt is delivered.
+7. The judge prompt names no worker, reviewer or model, and exactly one attempt is delivered.
 8. Requesting an existing branch name leaves that branch unchanged and results in a question. A worktree with an
    uncommitted file survives cleanup and appears in the summary. No `crew-tmp` branch is deleted without your word,
    and each deleted one has a backup tag.
