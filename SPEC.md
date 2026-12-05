@@ -60,12 +60,25 @@ JAIL (one per project; user `crew` with host uid)
   used from that jail. A `provider.use` policy of the harness denies every provider and the context's allows its
   own: when OpenCode drops a context it cannot read, as a running jail would with a file broken meanwhile, no
   provider is left.
-- **Routing of `default`.** OpenRouter serves a model from many providers, some of which store prompts or train on
-  them. `default` merges a `provider` object into every request (`providers.openrouter.body`): `zdr: true` and
-  `data_collection: "deny"` admit only endpoints that store no prompts and train on none, and `sort: "price"` tries
-  them cheapest first, so the price of a seat is known (MODELS.md). A model without such an endpoint cannot hold a
-  seat there. `zdr` also admits Safety Retention endpoints, which may keep prompts to prevent abuse, unless the
-  OpenRouter account's privacy settings say "ZDR only": set that for company work.
+- **Data retention.** Each shipped context sends what its provider lets a request set for zero data retention. A
+  context of yours carries its own. The query of a web search is outside it (below).
+  - `default`. OpenRouter serves a model from many providers, some of which store prompts or train on them. The
+    context merges a `provider` object into every request (`providers.openrouter.body`): `zdr: true` and
+    `data_collection: "deny"` admit only endpoints of OpenRouter's zero-data-retention list that train on nothing,
+    and `sort: "price"` tries them cheapest first, so the price of a seat is known (MODELS.md). A model without such
+    an endpoint cannot hold a seat there. The list includes Safety Retention endpoints, which may keep prompts to
+    prevent abuse, and no request field excludes them as a class. `ignore` therefore names the providers that have
+    them, `google-vertex` and `openai`, which drops their other endpoints too. A Safety Retention endpoint of another
+    provider stays admitted until the account's privacy settings say "ZDR only": set that for company work.
+  - "ZDR only" is set in the OpenRouter account's privacy settings or in a guardrail. Two switches let OpenRouter store
+    content, both off by default: "Input & Output Logging" in the workspace's Observability settings and "OpenRouter
+    Use of Inputs/Outputs" in its privacy settings. No setting ends OpenRouter's screening for CSAM, which may keep
+    what it flags, and ZDR admits an endpoint's in-memory prompt cache.
+  - `lyceum`. Lyceum documents no request parameter and no account setting for retention, so the context sends none.
+    Section 5.2 of its terms, for commercial customers: inputs and outputs of inference are processed to generate the
+    result, not stored beyond what is technically necessary and not used for training. Its legal page adds that
+    prompt prefixes stay cached in GPU memory until newer requests replace them, and that usage records and system
+    logs hold no prompt or response.
 - **The harness declares the agents, a context gives them models.** `opencode.jsonc` declares every subagent of §5
   with its prompt and permissions. A context config holds the providers, the policy, a default `model` and one model
   per agent: a context of yours stays valid when a prompt or a permission changes. OpenCode merges the two.
@@ -205,9 +218,10 @@ of its own.
 - **The record.** The lineups, the decision log, the incident flags and the ban list live in [MODELS.md](MODELS.md).
   This section holds the rules, the record holds the state, and a growing log does not belong in a design
   document. Every seat change is a change to this repository.
-- **The seat review.** In `crew --maintain`, on your word or when a month has passed since the last review (a
-  note in `~/.crew/<context>/notes/` holds the date), `maintain` reads `~/.crew/<context>/runs.jsonl` and the
-  incident notes, checks the current catalog prices, and proposes seat changes with their evidence. It ranks what is
+- **The seat review.** In `crew --maintain`, on your word or when a month has passed since the last review (a note in
+  `~/.crew/<context>/notes/` holds the date), `maintain` reads `~/.crew/<context>/runs.jsonl` and the incident notes,
+  checks the current catalog prices, compares the `ignore` list of `default` (§3) with the providers of the endpoints
+  OpenRouter's ZDR list marks `safety_retention`, and proposes changes with their evidence. It ranks what is
   measurable today: first-review verdicts, fix rounds, judge picks, incidents; cost per run is not exposed yet
   (§10.13), so the ranking leans on list prices until it closes. The aim is an average coding session at subscription
   economics, a ~100 USD a month flat plan as the reference, without sacrificing quality.
@@ -434,8 +448,15 @@ Open:
 - Lyceum inference API: https://lyceum.technology
 - Lyceum model catalog: https://lyceum.technology/models/
 - Lyceum serverless inference: https://docs.lyceum.technology/docs/inference/serverless.md
+- Lyceum terms: https://lyceum.technology/legal/terms/
+- Lyceum data handling: https://lyceum.technology/legal/
 - OpenRouter model catalog: https://openrouter.ai/models
 - OpenRouter usage rankings: https://openrouter.ai/rankings
+- OpenRouter zero data retention: https://openrouter.ai/docs/guides/features/zdr.md
+- OpenRouter provider routing: https://openrouter.ai/docs/guides/routing/provider-selection.md
+- OpenRouter data collection: https://openrouter.ai/docs/guides/privacy/data-collection.md
+- OpenRouter input and output logging: https://openrouter.ai/docs/guides/features/input-output-logging.md
+- OpenRouter ZDR endpoints: https://openrouter.ai/api/v1/endpoints/zdr
 - TokenSave: https://github.com/aovestdipaperino/tokensave
 - TokenSave state outside the repository: https://github.com/aovestdipaperino/tokensave/blob/master/docs/guide/INDEXING.md
 - [R1] Gloaguen et al., "Evaluating AGENTS.md: Are Repository-Level Context Files Helpful for Coding Agents?", 2026: https://arxiv.org/abs/2602.11988

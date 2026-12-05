@@ -8,11 +8,12 @@
     "openrouter": {
       "env": ["OPENROUTER_API_KEY"],
       // OpenRouter's routing, merged into every request. `zdr` and `data_collection` keep code away from endpoints
-      // that store it or train on it, except Safety Retention endpoints, which keep it to prevent abuse: "ZDR only"
-      // in the account's privacy settings excludes those too. `sort` tries the admitted endpoints in order of
-      // price, the prices MODELS.md derives the seats from.
+      // that store it or train on it, except Safety Retention endpoints, which may keep it to prevent abuse. No
+      // request field excludes those as a class, so `ignore` names the providers that have them, with all their
+      // endpoints. One of another provider stays admitted until the account's privacy settings say "ZDR only".
+      // `sort` tries the admitted endpoints in order of price, the prices MODELS.md derives the seats from.
       "body": {
-        "provider": { "zdr": true, "data_collection": "deny", "sort": "price" }
+        "provider": { "zdr": true, "data_collection": "deny", "ignore": ["google-vertex", "openai"], "sort": "price" }
       }
     }
   },

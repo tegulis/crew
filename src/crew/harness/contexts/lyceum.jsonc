@@ -4,6 +4,9 @@
   // Context `lyceum`: Lyceum serverless inference, on the same seats as `default`. The package owns this file
   // and replaces it with each version. A context of your own is a copy under another name: it stays.
   // Key file: ~/.crew/keys/lyceum.env with LYCEUM_API_KEY. GH_TOKEN is optional.
+  // Retention: Lyceum's API documents no parameter for it, so the provider has no `body`. By section 5.2 of its
+  // terms, for commercial customers, no input or output of inference is stored beyond what is technically necessary
+  // (SPEC.md §3).
   "providers": {
     "lyceum": {
       "name": "Lyceum",

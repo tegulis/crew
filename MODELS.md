@@ -44,6 +44,25 @@ carry the durable reasoning of a seat; the entries below carry the dated evidenc
 
 ## Decision log
 
+### 2026-12-05: `default` ignores the providers that have Safety Retention endpoints
+
+`zdr: true` admits Safety Retention endpoints unless the OpenRouter account says "ZDR only"
+(https://openrouter.ai/docs/guides/features/zdr.md, read 2026-12-05), and the API's `provider` object has no field
+for that choice (https://openrouter.ai/openapi.json, read 2026-12-05). It has `ignore`, whose base slug matches every
+endpoint of a provider (https://openrouter.ai/docs/guides/routing/provider-selection.md, read 2026-12-05). In
+https://openrouter.ai/api/v1/endpoints/zdr, read 2026-12-05, every endpoint marked `safety_retention` belongs to
+`google-vertex` or `openai`. `openai` has no other endpoint there; the others of `google-vertex` serve Anthropic's
+models, whose only other provider in that list is `amazon-bedrock`, where a copy of the context then reaches them. Of
+the seated models only DeepSeek V4.1 Flash 1017 loses an endpoint, its Google Vertex one, so no seat and no price of
+the entry below changes.
+
+`lyceum` sends nothing: neither the API reference (https://docs.lyceum.technology/docs/inference/serverless.md) nor
+any other page of the docs (https://docs.lyceum.technology/llms-full.txt) names a retention parameter or setting,
+both read 2026-12-05. The statements SPEC §3 cites are those of https://lyceum.technology/legal/terms/ (the terms of
+October 2026) and https://lyceum.technology/legal/, read 2026-12-05. The legal page says Schedule 1 of the DPA holds
+zero data retention for inference (https://lyceum.technology/llms-full.txt, read 2026-12-05); the DPA sits in
+Lyceum's trust center and was not read.
+
 ### 2026-12-04: `default` routed to zero-data-retention endpoints, cheapest first
 
 `default` sent each request to whichever OpenRouter provider default routing picked, `data_collection` was `allow`,

@@ -275,7 +275,12 @@ def test_a_context_names_the_variable_of_its_key(name, provider, key):
 
 def test_the_default_context_routes_to_the_cheapest_endpoint_that_keeps_no_data():
     body = context("default")["providers"]["openrouter"]["body"]
-    assert body == {"provider": {"zdr": True, "data_collection": "deny", "sort": "price"}}
+    assert body == {"provider": {"zdr": True, "data_collection": "deny", "ignore": ["google-vertex", "openai"],
+                                 "sort": "price"}}
+
+
+def test_the_lyceum_context_sends_no_retention_field_its_api_does_not_have():
+    assert "body" not in context("lyceum")["providers"]["lyceum"]
 
 
 @pytest.mark.parametrize("name", SHIPPED)
@@ -406,6 +411,12 @@ def test_lead_removes_a_branch_only_on_the_users_word_and_after_a_backup():
     assert "remove a branch only on the user's word" in flat
     assert prompt.count("git branch -D") == 1
     assert flat.index("Once the user agrees") < flat.index("git tag backup/") < flat.index("git branch -D")
+
+
+def test_the_seat_review_rechecks_the_providers_the_default_context_ignores():
+    prompt = " ".join(read("agents/maintain.md").split())
+    assert "Compare `provider.ignore` in `contexts/default.jsonc`" in prompt
+    assert "https://openrouter.ai/api/v1/endpoints/zdr marks `safety_retention`" in prompt
 
 
 def test_the_harness_ships_the_tidy_memory_skill():
