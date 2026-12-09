@@ -421,7 +421,7 @@ def test_the_record_holds_the_incident_flags_and_no_ban_yet():
                         ("openrouter/z-ai/glm-5.3-flash", "repeated-command loop")]:
         row = next(line for line in incidents.splitlines() if f"`{model}`" in line)
         assert kind in row and "keeps its seat" in row, model
-        assert "unknown" in row, model  # the serving provider, until SPEC §10.14 closes
+        assert "unknown" in row, model  # the serving provider, until PLAN.md closes it
     assert record.partition("## Bans")[2].strip().startswith("None.")
 
 

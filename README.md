@@ -2,8 +2,8 @@
 
 A team of AI developers running in a Docker jail: a lead chooses effort, workers from different labs compete, another lab reviews each, a judge from a lab that took no part picks.
 
-[SPEC.md](SPEC.md) holds the design and its decisions. [AGENTS.md](AGENTS.md) holds the rules for agents that work on
-this repository.
+[SPEC.md](SPEC.md) holds the design and its decisions, [PLAN.md](PLAN.md) what is built next and what is left for
+later. [AGENTS.md](AGENTS.md) holds the rules for agents that work on this repository.
 
 ## Install
 

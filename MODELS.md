@@ -169,7 +169,7 @@ their models: GLM 5.3 is still the strongest standard model, and DeepSeek V4.1 F
 price (0.02).
 
 With `sort: "price"`, the provider that serves a seat first is the one in these tables, which narrows the question
-of SPEC §10.14 to fallbacks.
+of the serving provider (PLAN.md) to fallbacks.
 
 ### 2026-12-04: the seats re-derived under the tier bars
 
@@ -290,12 +290,12 @@ which set this aim; the loop incidents below are part of that cost.
 ## Incidents
 
 Each incident is a flag with its kind, never a ban on its own. The first remedies are not the model: the loop
-guards of the role prompts (SPEC §5) and, once it is visible, the provider that served the request (SPEC §10.14).
+guards of the role prompts (SPEC §5) and, once it is visible, the provider that served the request (PLAN.md).
 
 | Date | Model | Seat then | Kind | Remedy | Serving provider | State |
 |---|---|---|---|---|---|---|
-| 2026-12-03 | `openrouter/deepseek/deepseek-v4.1-flash-1017` | reviewer, fast d | deliberation loop: re-verification circled without acting until the user ended the session | the loop guards in the role prompts (2026-12-04) | unknown until SPEC §10.14 closes | flagged, keeps its seat |
-| 2026-12-04 | `openrouter/z-ai/glm-5.3-flash` | judge, fast z | repeated-command loop: `mise run check` re-run in circles; its un-rooted runs drifted between the checkout and the worktree, so the results looked contradictory | the loop guards in the role prompts (2026-12-04), which bound the checks and name the worktree in the command | unknown until SPEC §10.14 closes | flagged, keeps its seat |
+| 2026-12-03 | `openrouter/deepseek/deepseek-v4.1-flash-1017` | reviewer, fast d | deliberation loop: re-verification circled without acting until the user ended the session | the loop guards in the role prompts (2026-12-04) | unknown until PLAN.md closes it | flagged, keeps its seat |
+| 2026-12-04 | `openrouter/z-ai/glm-5.3-flash` | judge, fast z | repeated-command loop: `mise run check` re-run in circles; its un-rooted runs drifted between the checkout and the worktree, so the results looked contradictory | the loop guards in the role prompts (2026-12-04), which bound the checks and name the worktree in the command | unknown until PLAN.md closes it | flagged, keeps its seat |
 
 ## Bans
 

@@ -244,15 +244,15 @@ of its own.
   checks the current catalog prices, compares the `ignore` list of `default` (§3) with the providers of the endpoints
   OpenRouter's ZDR list marks `safety_retention`, and proposes changes with their evidence. It ranks what is
   measurable today: first-review verdicts, fix rounds, judge picks, incidents; cost per run is not exposed yet
-  (§10.13), so the ranking leans on list prices until it closes. The aim is an average coding session at subscription
-  economics, a ~100 USD a month flat plan as the reference, without sacrificing quality.
+  (see [PLAN.md](PLAN.md)), so the ranking leans on list prices until that closes. The aim is an average coding
+  session at subscription economics, a ~100 USD a month flat plan as the reference, without sacrificing quality.
 - **Incidents and bans.** A loop or a distraction is recorded as a flag with its kind: repeated-command loop,
   deliberation loop, other distraction. A flag never bans on its own. The first remedies are not the model: the
-  loop guards above, and the serving provider behind the request once it is visible (§10.14), because a
-  provider's serving of a request is a cause no prompt fixes. A model is banned only when evidence that survives
-  those remedies points at the model itself: the same kind of incident again after the guards are in place, or
-  bad ROI once cost per run is measurable. A ban names its reason and the date the model may return; a banned
-  model holds no seat until then, a flagged model keeps its seat until a review moves it.
+  loop guards above, and the serving provider behind the request once it is visible (see [PLAN.md](PLAN.md)),
+  because a provider's serving of a request is a cause no prompt fixes. A model is banned only when
+  evidence that survives those remedies points at the model itself: the same kind of incident again after the guards
+  are in place, or bad ROI once cost per run is measurable. A ban names its reason and the date the model may return;
+  a banned model holds no seat until then, a flagged model keeps its seat until a review moves it.
 
 ## 6. Flow
 
@@ -408,10 +408,10 @@ context's memory is `~/.crew/<context>/` there, and no `preferences.md` is loade
 18. A worker tidies the commits it added without a question or a backup. `base` is an ancestor of the delivered
     branch unless the task asked to change that history, and no branch or tag from before the run has moved.
 
-## 10. Open items
+## 10. Platform facts
 
-Answered from the documentation of OpenCode v2, TokenSave and Lyceum, and from host spikes. A live run has to
-confirm each:
+The design rests on these facts about OpenCode v2, TokenSave and Lyceum, taken from their documentation and
+host spikes. [PLAN.md](PLAN.md) lists what a live run still has to confirm.
 
 1. **Subagents.** The `subagent` tool runs in the background and returns a `sessionID` at once: parallel launches
    work, and the same `sessionID` continues a child for the fix round. `external_directory` is allowed by default,
@@ -439,21 +439,6 @@ confirm each:
    keeps its configuration and locks in the jail's home. `tokensave serve` under `mcp.servers` needs no
    `tokensave install` in the read-only harness. A `tool.use` policy with the resource `<server>_<tool>:*` blocks or
    allows an MCP tool for every agent; a blocked tool is still listed.
-
-Open:
-
-10. **Agents across two config layers.** A subagent declared in the harness's `opencode.jsonc` takes its `model`
-    from the context config, as `lead` does from its Markdown file. Until the merge is confirmed, the launcher
-    stops a context that leaves a declared agent without a model (§4, context check).
-11. **`default_agent` from `{env:CREW_AGENT}`**, and a permission rule with the action `*`.
-12. **Level choice.** Run a set of prompts ten times with each candidate `lead` model; count the levels it chose,
-    and skipped or reordered steps. This decides the `lead` model and whether a step has to move into code.
-13. **Cost per run.** `runs.jsonl` cannot rank models without it. Find out whether OpenCode exposes a session's cost
-    to the agent that ran it.
-14. **The serving provider behind OpenRouter.** OpenRouter reports which provider actually served a request. Find
-    out whether OpenCode exposes it to the session, so the record's incident entries and `runs.jsonl` can hold
-    it: a looping or distracted session may be the serving of one provider, not the model. To research alongside
-    §10.13, which needs the same session data.
 
 ## 11. Sources
 
