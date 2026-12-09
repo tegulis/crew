@@ -194,13 +194,21 @@ def test_a_missing_config_stops_the_launch(home, missing):
     assert "The file is missing." in error.value.message
 
 
+def test_a_model_may_name_a_variant(home):
+    declare(home, "{}", context('{ "lead": { "model": "p/m#high" }, "title": { "model": "p/vendor/m" } }'))
+    contexts.require_models(home, "default")
+
+
 @pytest.mark.parametrize(
     "own, problem",
     [
-        ('{ "model": 5 }', 'model is not a "provider/model": 5'),
-        ('{ "providers": { "p": {} }, "model": "m" }', 'model is not a "provider/model": "m"'),
-        (context('{ "lead": { "model": 5 } }'), 'agents.lead.model is not a "provider/model": 5'),
+        ('{ "model": 5 }', 'model is not a "provider/model" or "provider/model#variant": 5'),
+        ('{ "providers": { "p": {} }, "model": "m" }', 'model is not a "provider/model" or'),
+        (context('{ "lead": { "model": 5 } }'), 'agents.lead.model is not a "provider/model" or'),
         (context('{ "lead": { "model": "p/" } }'), 'agents.lead.model is not a "provider/model"'),
+        (context('{ "lead": { "model": "p/m#" } }'), 'agents.lead.model is not a "provider/model"'),
+        (context('{ "lead": { "model": "p/m#a#b" } }'), 'agents.lead.model is not a "provider/model"'),
+        (context('{ "lead": { "model": "p#a/m" } }'), 'agents.lead.model is not a "provider/model"'),
         (context('{ "lead": { "model": "q/m" } }'), 'names the provider "q", which "providers" does not list'),
         (context('{ "lead": { "model": "p/m" }, "title": { "model": ["p/m"] } }'), "agents.title.model is not"),
         (context('{ "lead": { "model": "p/m", "disabled": "yes" } }'), "agents.lead.disabled is neither"),

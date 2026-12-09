@@ -144,7 +144,8 @@ Python with Click, installed as the command `crew`. It needs Docker and Git on t
 - **Context check.** OpenCode goes on without a config it cannot parse and without a statement or a model it does
   not accept. So the launch stops when the harness's `opencode.jsonc` or the context's config is missing, does not
   parse or is not of the shape it expects, when a policy statement is not well formed, when a `model` is not a
-  `provider/model` of the context's `providers`, and when the context gives no model to an agent the harness declares.
+  `provider/model`, with an optional `#variant`, of the context's `providers`, and when the context gives no model to
+  an agent the harness declares.
   A context takes an agent out with `"disabled": true`.
 - **Context names.** A context name is a file name: it starts with a letter or a digit and holds only letters,
   digits, dots, underscores and dashes, and it holds no `..`. The launch stops when `--context` names anything else.
@@ -178,7 +179,7 @@ Python with Click, installed as the command `crew`. It needs Docker and Git on t
 
 ## 5. Agents and models
 
-Stock OpenCode agents; the only per-agent settings are a prompt, a model and permissions.
+Stock OpenCode agents; the only per-agent settings are a prompt, a model with its reasoning variant and permissions.
 
 | Agent | Mode | Model | Permissions |
 |---|---|---|---|
@@ -211,6 +212,23 @@ of its own.
   seat that neither wrote nor reviewed [R6]: a tier whose seats hold only two labs leaves no third lab, the judge
   then takes the seat that took no part, and the report names that its lab reviewed. With two attempts the
   workers' seats review each other and the third seat judges.
+- **Reasoning.** An agent's model ends in `#<variant>`, one of the reasoning levels OpenCode derives for that model
+  from the catalog it fetches; a variant the model does not offer stops the session. Without one the provider's
+  default applies, the model's top level on most seats (MODELS.md). The level rises with the tier,
+  which `lead` raises with the difficulty of a task, and with the weight of a decision:
+
+  | Tier | Worker | Reviewer, judge |
+  |---|---|---|
+  | fast | low | low |
+  | standard | medium | high |
+  | frontier | high | high |
+
+  `lead` and `maintain` reason `high`: they decide the run, and their token use is small. `title` names no variant:
+  OpenCode sets the reasoning of its request itself, `effort: "none"` on OpenRouter. No seat takes a model's top level (`max`, `xhigh`), which OpenRouter lets reason up to about
+  95% of the output limit: output is the dearer half of a seat's price, and both loop incidents in MODELS.md ran at
+  the defaults. A model without the level takes the next lower one, and a model that only switches reasoning on or
+  off has it on. `lyceum` names no variant: Lyceum does not grade the levels, and switching reasoning off fails on
+  several of its models (`contexts/lyceum.jsonc`).
 - `lead` has no web tools, so that what needs the web is delegated. It stays on the standard tier: it carries the
   flow, and its token use is small next to the workers' as long as it passes paths, not text (§6).
 - **Loop guards.** The role prompts carry the measures that stop runaway loops: the step order is stated before

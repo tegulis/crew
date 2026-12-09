@@ -27,6 +27,13 @@ The user asks for a change and you make it. A jail picks a change up with its ne
   window. The letters are seats: within a tier three distinct models, the same lab twice only when that is
   significantly cheaper. The roles of one seat share a model. The frontier tier has no judge. A provider needs its
   `providers` entry, an `allow` in the policy and its key in the context's key file on the host.
+- **Reasoning.** In `default` a model ends in `#<variant>`, the reasoning level of that role and tier. A model new to
+  a seat keeps the level the roles of that seat have, never `max` or `xhigh`: a model without that level takes the
+  next lower one, and a model that only switches reasoning on or off takes `thinking`. A variant the model does not
+  offer stops the session. OpenCode builds the variants from its catalog,
+  https://models.opencode.ai/experimental/v2.0/api.json: `capabilities.reasoning.effort` of the model under
+  `openrouter.models` lists the levels, and `toggle: true` means `none` and `thinking`. `reasoning.supported_efforts`
+  at https://openrouter.ai/api/v1/models is a cross-check. `lyceum` names no variant.
 - **The seat review.** When the user asks, or when a month has passed since the last one (a note in
   `~/.crew/<context>/notes/` holds the date), read `~/.crew/<context>/runs.jsonl` and the incident notes, check the
   current catalog prices, and propose seat changes with their evidence. Compare `provider.ignore` in

@@ -69,6 +69,10 @@
   // the dated evidence of every seat, the log of every change, the incident flags and the bans live in
   // MODELS.md. Within a tier the three letters hold three distinct models, and the vendor behind a letter
   // changes with the tier.
+  // No model names a reasoning variant (SPEC.md §5): Lyceum forwards `reasoning_effort` without grading its
+  // levels, and reasoning cannot be switched off on several of these models or lands in the answer when it is.
+  // OpenCode sends no reasoning field, so every agent reasons at its model's default, which is on, except `title`:
+  // OpenCode sends its request with `reasoning_effort: "low"`.
   "agents": {
     // `lead` and `maintain` are of the standard tier, which decides on quality for price; their token use is
     // small, so the strongest standard model carries the flow.

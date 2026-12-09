@@ -35,6 +35,15 @@ def context(name: str) -> dict:
     return jsonc.loads(read(f"contexts/{name}.jsonc"))
 
 
+def base(model: str) -> str:
+    """The model without its reasoning variant."""
+    return model.partition("#")[0]
+
+
+def variant(model: str) -> str:
+    return model.partition("#")[2]
+
+
 def files(home: Home) -> set[str]:
     return {str(path.relative_to(home.harness)) for path in home.harness.rglob("*") if path.is_file()}
 
@@ -311,10 +320,10 @@ def test_the_roles_of_one_seat_share_a_model_and_a_tier_holds_three_distinct_mod
     agents = context(name)["agents"]
     for tier in TIERS:
         for letter in SEAT_LETTERS:
-            models = {agents[f"{role}-{tier}-{letter}"]["model"]
+            models = {base(agents[f"{role}-{tier}-{letter}"]["model"])
                       for role in ROLES if (role, tier, letter) in SEATS}
             assert len(models) == 1, (name, tier, letter)
-        seats = {agents[f"worker-{tier}-{letter}"]["model"] for letter in SEAT_LETTERS}
+        seats = {base(agents[f"worker-{tier}-{letter}"]["model"]) for letter in SEAT_LETTERS}
         assert len(seats) == 3, (name, tier)
 
 
@@ -328,14 +337,55 @@ def test_the_lyceum_context_names_only_models_its_provider_offers():
 @pytest.mark.parametrize("name", SHIPPED)
 def test_lead_runs_on_a_model_of_the_standard_tier(name):
     agents = context(name)["agents"]
-    standard = {agents[f"worker-standard-{letter}"]["model"] for letter in SEAT_LETTERS}
-    assert agents["lead"]["model"] in standard
+    standard = {base(agents[f"worker-standard-{letter}"]["model"]) for letter in SEAT_LETTERS}
+    assert base(agents["lead"]["model"]) in standard
 
 
 @pytest.mark.parametrize("name", SHIPPED)
 def test_a_context_runs_maintain_on_the_model_of_lead(name):
     agents = context(name)["agents"]
     assert agents["maintain"]["model"] == agents["lead"]["model"]
+
+
+LEVELS = ("low", "medium", "high")
+"""The graded reasoning variants a seat may take, in order. `none` and `thinking` switch reasoning off and on."""
+
+
+def test_every_agent_of_default_but_title_names_a_variant_below_the_models_top_level():
+    agents = context("default")["agents"]
+    assert variant(agents.pop("title")["model"]) == ""  # OpenCode turns the title's reasoning off
+    for name, agent in agents.items():
+        assert variant(agent["model"]) in (*LEVELS, "thinking"), name
+
+
+def test_lead_and_maintain_reason_high():
+    agents = context("default")["agents"]
+    assert variant(agents["lead"]["model"]) == variant(agents["maintain"]["model"]) == "high"
+
+
+def test_reasoning_rises_with_the_tier_and_a_review_reasons_at_least_as_much_as_the_work():
+    agents = context("default")["agents"]
+
+    def level(role, tier, letter):
+        return variant(agents[f"{role}-{tier}-{letter}"]["model"])
+
+    for letter in SEAT_LETTERS:
+        for role in ROLES:
+            graded = [LEVELS.index(level(role, tier, letter)) for tier in TIERS
+                      if (role, tier, letter) in SEATS and level(role, tier, letter) in LEVELS]
+            assert graded == sorted(graded), (role, letter)
+        for tier in TIERS:
+            work = level("worker", tier, letter)
+            for role in ("reviewer", "judge"):
+                if (role, tier, letter) in SEATS and work in LEVELS:
+                    assert LEVELS.index(level(role, tier, letter)) >= LEVELS.index(work), (role, tier, letter)
+    assert {level(role, "fast", letter) for role, tier, letter in SEATS if tier == "fast"} <= {"low", "thinking"}
+    assert {level(role, "frontier", letter) for role, tier, letter in SEATS if tier == "frontier"} == {"high"}
+
+
+def test_the_lyceum_context_names_no_variant():
+    config = context("lyceum")
+    assert all("#" not in agent["model"] for agent in config["agents"].values())
 
 
 RECORD = Path(__file__).parent.parent / "MODELS.md"
@@ -359,9 +409,9 @@ def test_the_record_holds_the_lineup_the_context_ships(name):
             tier, letter = seat.split()
             for role in ROLES:
                 if (role, tier, letter) in SEATS:
-                    assert agents[f"{role}-{tier}-{letter}"]["model"] == model, (name, seat, role)
+                    assert base(agents[f"{role}-{tier}-{letter}"]["model"]) == model, (name, seat, role)
         else:
-            assert agents[seat]["model"] == model, (name, seat)
+            assert base(agents[seat]["model"]) == model, (name, seat)
 
 
 def test_the_record_holds_the_incident_flags_and_no_ban_yet():

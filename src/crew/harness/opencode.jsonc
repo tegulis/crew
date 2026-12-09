@@ -25,7 +25,7 @@
   // (1,048,576), Lyceum's 1,000,000-token models at 151K and its 262,144-token ones at about 223K: all below the
   // 256K of the cheapest endpoints of Qwen3.8 27B and MiniMax M3 (MODELS.md). Without `background` the summary is
   // written ahead and costs tokens even when the session ends first; most sessions are subagents, whose wait for
-  // the summary nobody sees. The session's own model writes it.
+  // the summary nobody sees. The session's own model writes it, at its reasoning variant.
   "compaction": { "buffer": 848576, "background": false },
 
   // The launcher links this file into /etc/opencode too, where its statements outrank the global layer.

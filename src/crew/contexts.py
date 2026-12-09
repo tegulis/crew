@@ -1,6 +1,7 @@
 """Contexts: which exist, which one a project is bound to, the models and the key file each needs."""
 
 import json
+import re
 import stat
 from pathlib import Path
 
@@ -18,6 +19,10 @@ POLICY_ACTIONS = frozenset({
     "websearch.use",
 })
 """The actions of a policy statement the pinned OpenCode knows."""
+
+MODEL = re.compile(r"[^/#]+/[^#]+(#[^#]+)?")
+"""A model reference the pinned OpenCode accepts: `provider/model`, optionally `#variant`. It drops an agent whose
+model does not match, and a variant the model does not offer stops the session."""
 
 
 def names(home: Home) -> list[str]:
@@ -161,10 +166,11 @@ def _model_problems(config: dict) -> list[str]:
         if not isinstance(agent.get("disabled", False), bool):
             problems.append(f"agents.{name}.disabled is neither true nor false.")
     for where, model in named.items():
-        provider, _, slug = model.partition("/") if isinstance(model, str) else ("", "", "")
-        if not provider or not slug:
-            problems.append(f'{where} is not a "provider/model": {json.dumps(model)}')
-        elif provider not in providers:
+        if not isinstance(model, str) or not MODEL.fullmatch(model):
+            problems.append(f'{where} is not a "provider/model" or "provider/model#variant": {json.dumps(model)}')
+            continue
+        provider = model.partition("/")[0]
+        if provider not in providers:
             problems.append(f'{where} names the provider "{provider}", which "providers" does not list.')
     return problems
 

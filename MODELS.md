@@ -8,6 +8,8 @@ carry the durable reasoning of a seat; the entries below carry the dated evidenc
 
 ## Lineups
 
+A lineup names each seat's model; the reasoning variant of each role is in the context (SPEC §5).
+
 ### `default`
 
 | Seat | Model |
@@ -43,6 +45,33 @@ carry the durable reasoning of a seat; the entries below carry the dated evidenc
 | frontier m | `lyceum/moonshotai/kimi-k3.1-pro` |
 
 ## Decision log
+
+### 2026-12-09: every agent of `default` names a reasoning level
+
+Crew sent no reasoning field, so each seat reasoned at its model's default. https://openrouter.ai/api/v1/models, read
+2026-12-09, gives each model's `supported_efforts` and `default_effort`, and OpenCode 2.4.3 offers the same names as
+variants (its `/api/model` listing the same day):
+
+| Model | Levels offered | Default |
+|---|---|---|
+| `z-ai/glm-5.3`, `z-ai/glm-5.3-flash`, `z-ai/glm-5.4` | low, high, max (reasoning cannot be switched off) | max |
+| `deepseek/deepseek-v4.1-flash-1017`, `deepseek/deepseek-v4-pro-0813` | none, low, high, max | high |
+| `moonshotai/kimi-k3.1-pro` | none, low, high, max | max |
+| `qwen/qwen3.8-27b` | none, low, medium, xhigh | xhigh |
+| `tencent/hy4-flash` | on or off (`none`, `thinking`) | on |
+| `minimax/minimax-m3` | on or off (`none`, `thinking`) | not stated |
+
+`max` and `xhigh` let a model reason up to about 95% of the output limit, `high` 80%, `medium` 50%, `low` 20%
+(https://openrouter.ai/docs/guides/best-practices/reasoning-tokens.md, read 2026-12-09). At the prices of the entry
+below, output costs 2.3 (GLM 5.3 Flash) to 34 (Qwen3.8 27B, DeepSeek V4 Pro 0813, Kimi K3.1 Pro) times as much as
+input. Both incidents below ran at the defaults: DeepSeek V4.1 Flash 1017 at `high`, GLM 5.3 Flash at `max`. The
+levels now follow SPEC §5. Captured on a local server, a variant reached OpenRouter as `reasoning: {"effort": "high"}`
+or `{"enabled": true}`, and a variant the model does not offer (`glm-5.3#medium`) stopped the session.
+
+`lyceum` names none: its API reference says `reasoning_effort` levels other than `"none"` are forwarded and "not
+reliably graded", that reasoning cannot be switched off on Kimi K2.7 Code and Qwen3.8 2.4T, that `"none"` moves it
+into the answer on GLM 5.3 and GLM 5.3 Flash, and that every seated model reasons by default
+(https://docs.lyceum.technology/llms-full.txt, read 2026-12-09).
 
 ### 2026-12-05: `default` ignores the providers that have Safety Retention endpoints
 
