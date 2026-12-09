@@ -97,6 +97,9 @@ JAIL (one per project; user `crew` with host uid)
   the search fails. The harness sets `websearch.provider` to `random`, so a search goes to one of OpenCode's
   services (Exa, Firecrawl, Parallel, Tavily, TinyFish) without a key, and to another when that one fails. The query
   leaves the jail to that service. A context can name one service instead and put its key in the key file.
+- **Compaction.** Each request resends a session's history. The harness sets `compaction` so that a session on a 1M
+  window compacts long before the window fills, below the 256K of the cheapest endpoints of some seats, and writes
+  no summary ahead of need. `opencode.jsonc` gives the rule and the figures.
 - **Same-path mounts.** `<project>` and `~/.crew/wt/<slug>` are mounted at their canonical host paths, so worktrees
   are valid on both host and jail. `CREW_WT_DIR` tells agents where that is.
 - **Git identity.** The launcher resolves the host's effective `user.name`/`user.email` for the repository and

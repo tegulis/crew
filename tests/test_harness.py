@@ -183,6 +183,13 @@ def test_a_search_needs_no_answer_from_the_user():
     assert shared()["websearch"] == {"provider": "random"}
 
 
+def test_a_session_on_a_1m_window_compacts_at_200k_and_writes_no_summary_ahead():
+    compaction = shared()["compaction"]
+    assert set(compaction) == {"buffer", "background"}
+    assert 1_048_576 - compaction["buffer"] == 200_000
+    assert compaction["background"] is False
+
+
 def test_the_shared_config_allows_no_mcp_server_but_tokensave():
     assert statements(shared(), "mcp.use") == [("*", "deny"), ("tokensave", "allow")]
 

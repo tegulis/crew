@@ -18,6 +18,16 @@
   // preferences.md of its own, and OpenCode skips a missing file.
   "instructions": ["{env:CREW_PROJECT}/AGENTS.md", "~/.crew/preferences.md"],
 
+  // OpenCode compacts a session at 85% of its model's window by default, the window being the smaller of the
+  // model's `limit.input` and `limit.context`: about 890K tokens on a 1M window, and every request resends that
+  // history. `buffer` keeps 848,576 tokens free, so a window of W compacts at W - 848,576, and a window not larger
+  // than the buffer keeps 85%. The seats of `default` compact between 134K (Hy4 Flash, 983,040) and 200K
+  // (1,048,576), Lyceum's 1,000,000-token models at 151K and its 262,144-token ones at about 223K: all below the
+  // 256K of the cheapest endpoints of Qwen3.8 27B and MiniMax M3 (MODELS.md). Without `background` the summary is
+  // written ahead and costs tokens even when the session ends first; most sessions are subagents, whose wait for
+  // the summary nobody sees. The session's own model writes it.
+  "compaction": { "buffer": 848576, "background": false },
+
   // The launcher links this file into /etc/opencode too, where its statements outrank the global layer.
   // A context's statements come after them.
   "policies": [
