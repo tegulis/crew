@@ -150,19 +150,23 @@ def project_jail(home: Home, project: Path, context: str, key_file: Path) -> Jai
 
 
 def maintain_jail(home: Home, context: str, key_file: Path) -> Jail:
-    """The jail of `crew --maintain`: no project, the harness and the memory of every context writable.
+    """The jail of `crew --maintain`: no project, the harness and the memory of the context writable.
 
-    The context decides the keys and the models of the session.
+    The context decides the keys and the models of the session. Its memory is mounted at `~/.crew/<context>/`, the
+    path the prompts name, and no other context's memory is: it would reach the providers of this context.
     """
-    home.memory_root.mkdir(parents=True, exist_ok=True)
-    _prepare_jail_home(home.jail_home(MAINTAIN))
+    memory = f"{MEMORY}/{context}"
+    jail_home = home.jail_home(MAINTAIN)
+    _prepare_jail_home(jail_home)
+    # The mount point of the memory. Those of other contexts stay: one may be the mount of a running session.
+    (jail_home / Path(memory).relative_to(JAIL_HOME)).mkdir(exist_ok=True)
     _prepare_memory(home.memory(context))
     _link_system_config(home, context)
     mounts = [
-        Mount(home.jail_home(MAINTAIN), JAIL_HOME),
+        Mount(jail_home, JAIL_HOME),
         Mount(home.harness, HARNESS),
         Mount(home.system(context), SYSTEM_CONFIG, readonly=True),
-        Mount(home.memory_root, MEMORY),
+        Mount(home.memory(context), memory),
     ]
     env = {"CREW_CONTEXT": context, "CREW_AGENT": MAINTAIN, **_opencode_env(), **_tokensave_env()}
     labels = {"crew.managed": "true", "crew.context": context, "crew.mode": MAINTAIN}

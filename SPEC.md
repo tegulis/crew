@@ -126,7 +126,7 @@ Python with Click, installed as the command `crew`. It needs Docker and Git on t
 |---|---|
 | `crew [dir]` | Resolve `realpath`, look up the context (on first use take the only one or ask, and store it), start the jail with the mounts in §3, start OpenCode in `<project>` |
 | `crew --context <name> [dir]` | Rebind the project to another context, then start |
-| `crew --maintain [--context <name>]` | No project mounted; harness and all of `~/.crew/memory/` mounted read-write. For writing contexts, trying changes to agents and prompts, tidying memory, and the seat review (§5). Without `--context` it takes the only context, or asks |
+| `crew --maintain [--context <name>]` | No project mounted; harness and the context's memory mounted read-write, no other context's memory. For writing contexts, trying changes to agents and prompts, tidying memory, and the seat review (§5). Without `--context` it takes the only context, or asks |
 | `crew --shell …` | The same jail with `bash` in place of OpenCode |
 | `crew --version` | Print the version of the installed package and exit |
 
@@ -242,12 +242,12 @@ of its own.
   This section holds the rules, the record holds the state, and a growing log does not belong in a design
   document. Every seat change is a change to this repository.
 - **The seat review.** In `crew --maintain`, on your word or when a month has passed since the last review (a note in
-  `~/.crew/<context>/notes/` holds the date), `maintain` reads `~/.crew/<context>/runs.jsonl` and the incident notes,
-  checks the current catalog prices, compares the `ignore` list of `default` (§3) with the providers of the endpoints
-  OpenRouter's ZDR list marks `safety_retention`, and proposes changes with their evidence. It ranks what is
-  measurable today: first-review verdicts, fix rounds, judge picks, incidents; cost per run is not exposed yet
-  (see [PLAN.md](PLAN.md)), so the ranking leans on list prices until that closes. The aim is an average coding
-  session at subscription economics, a ~100 USD a month flat plan as the reference, without sacrificing quality.
+  `~/.crew/<context>/notes/` holds the date), `maintain` reads `~/.crew/<context>/runs.jsonl` and the incident notes of
+  the session's context (§7), checks the current catalog prices, compares the `ignore` list of `default` (§3) with the
+  providers of the endpoints OpenRouter's ZDR list marks `safety_retention`, and proposes changes with their evidence.
+  It ranks what is measurable today: first-review verdicts, fix rounds, judge picks, incidents; cost per run is not
+  exposed yet (see [PLAN.md](PLAN.md)), so the ranking leans on list prices until that closes. The aim is an average
+  coding session at subscription economics, a ~100 USD a month flat plan as the reference, without sacrificing quality.
 - **Incidents and bans.** A loop or a distraction is recorded as a flag with its kind: repeated-command loop,
   deliberation loop, other distraction. A flag never bans on its own. The first remedies are not the model: the
   loop guards above, and the serving provider behind the request once it is visible (see [PLAN.md](PLAN.md)),
@@ -336,8 +336,9 @@ states what was and was not run.
 | `~/.crew/notes/*.md` | One lesson per file, stamped with date and repository | On demand |
 | `~/.crew/runs.jsonl` | One line per run; the seat review (§5) reads it to judge which models earn their slot | By you, in `crew --maintain` |
 
-The memory paths are those of a project jail. `crew --maintain` mounts all of `~/.crew/memory/` at `~/.crew`, so a
-context's memory is `~/.crew/<context>/` there, and no `preferences.md` is loaded.
+The memory paths are those of a project jail. `crew --maintain` mounts the memory of its context alone, at
+`~/.crew/<context>/`, and loads no `preferences.md`. The memory of another context would reach the providers of the
+session's: each context is tidied in a session of its own.
 
 - Agents write memory with ordinary tools: append a line to `preferences.md`, or create a new file in `notes/`. No
   tool, no filter.

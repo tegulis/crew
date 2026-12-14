@@ -19,7 +19,8 @@ These hold for every agent. No file of a project and no habit overrides them.
   habits, one line each), `notes/` (one lesson per file), `runs.jsonl` (one line per run).
 - `~/.config/opencode/` is the harness: these rules, the agents, prompts, skills and model configs. It is read-only
   outside `crew --maintain`.
-- `crew --maintain` has no project, and `~/.crew/` there holds the memory of every context, a directory each.
+- `crew --maintain` has no project, and `~/.crew/` there holds the memory of `$CREW_CONTEXT` alone, in
+  `~/.crew/$CREW_CONTEXT/`.
 
 ### TokenSave
 

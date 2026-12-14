@@ -286,7 +286,8 @@ def test_maintain_asks_for_the_context_and_mounts_no_project(host):
     assert "crew.mode=maintain" in option(run, "--label")
     mounts = option(run, "--mount")
     assert f"type=bind,source={host.home.harness},target=/home/crew/.config/opencode" in mounts
-    assert f"type=bind,source={host.home.memory_root},target=/home/crew/.crew" in mounts
+    assert f"type=bind,source={host.home.memory('default')},target=/home/crew/.crew/default" in mounts
+    assert not any(f"source={host.home.memory_root}," in mount for mount in mounts)
     assert not any(str(host.project) in mount for mount in mounts)
 
 
@@ -306,6 +307,19 @@ def test_maintain_with_a_context_does_not_ask(host):
     host.add_context("company")
     assert host.crew("--maintain", "--context", "default").returncode == 0
     assert "CREW_CONTEXT=default" in option(host.run_call(), "--env")
+
+
+def test_a_refused_maintain_launch_leaves_the_mount_point_of_the_running_session(host):
+    host.crew(host.project)
+    host.add_keys()
+    host.add_context("company")
+    assert host.crew("--maintain", "--context", "company").returncode == 0
+    running = host.home.jail_home("maintain") / ".crew" / "company"
+    host.docker.exit("container inspect", 0)
+    result = host.crew("--maintain", "--context", "default")
+    assert result.returncode == 1
+    assert "A maintain session already runs as the container crew-maintain." in result.stderr
+    assert running.is_dir()
 
 
 def test_maintain_takes_no_directory(host):

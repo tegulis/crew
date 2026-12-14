@@ -277,7 +277,7 @@ def test_a_repository_without_linked_worktrees_has_no_records_to_protect(project
     assert jail.hidden_worktree_records(project / ".git", (project,)) == []
 
 
-def test_the_maintain_jail_mounts_harness_and_all_memory_writable_and_no_project(home):
+def test_the_maintain_jail_mounts_harness_and_the_memory_of_its_context_writable_and_no_project(home):
     (home.memory("company") / "notes").mkdir(parents=True)
     jail_ = jail.maintain_jail(home, "default", key_file(home))
     assert jail_.name == "crew-maintain"
@@ -286,8 +286,9 @@ def test_the_maintain_jail_mounts_harness_and_all_memory_writable_and_no_project
         (str(home.jail_home("maintain")), "/home/crew", False),
         (str(home.harness), "/home/crew/.config/opencode", False),
         (str(home.system("default")), "/etc/opencode", True),
-        (str(home.memory_root), "/home/crew/.crew", False),
+        (str(home.memory("default")), "/home/crew/.crew/default", False),
     ]
+    assert (home.jail_home("maintain") / ".crew" / "default").is_dir()
     assert jail_.env == {
         "CREW_CONTEXT": "default",
         "CREW_AGENT": "maintain",
@@ -340,3 +341,10 @@ def test_a_jail_gets_three_eighths_of_the_cpus_and_half_of_the_memory():
 
 def test_a_small_docker_host_still_gives_one_cpu():
     assert Limits.of(2, 4 * 2**30).cpus == 1
+
+
+def test_the_maintain_jail_leaves_the_mount_point_of_another_context(home):
+    """A running session on that context may have its memory mounted there."""
+    jail.maintain_jail(home, "lyceum", home.key_file("lyceum"))
+    jail.maintain_jail(home, "default", key_file(home))
+    assert sorted(path.name for path in (home.jail_home("maintain") / ".crew").iterdir()) == ["default", "lyceum"]

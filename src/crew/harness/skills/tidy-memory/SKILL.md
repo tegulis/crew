@@ -5,9 +5,9 @@ description: Deduplicate preferences, prune stale notes, review runs.jsonl, and 
 
 ## Workflow
 
-Run this skill during `crew --maintain` when `~/.crew/` contains all context memory directories and `~/.config/opencode/` is mounted read-write.
+Run this skill during `crew --maintain`, where `~/.crew/<context>/` holds the memory of the session's context `$CREW_CONTEXT` and `~/.config/opencode/` is mounted read-write.
 
-1. Inspect `~/.crew/<context>/preferences.md` for each context:
+1. Inspect `~/.crew/<context>/preferences.md`:
    - Merge duplicate or overlapping lines.
    - Remove obsolete habits.
    - Keep each file under 50 lines (one concise habit per line).

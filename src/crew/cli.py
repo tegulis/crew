@@ -18,7 +18,9 @@ from crew.state import Home, slug
     help="Bind the project to this context, then start. With --maintain: the context whose keys and models run the "
     "session.",
 )
-@click.option("--maintain", is_flag=True, help="Start without a project, with the harness and all memory writable.")
+@click.option(
+    "--maintain", is_flag=True, help="Start without a project, with the harness and the context's memory writable."
+)
 @click.option("--shell", is_flag=True, help="Start bash in the jail in place of OpenCode.")
 @click.version_option(__version__, prog_name="crew")
 @click.argument("directory", required=False, type=click.Path(exists=True, file_okay=False, path_type=Path))
