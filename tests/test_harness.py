@@ -479,5 +479,9 @@ def test_the_seat_review_rechecks_the_providers_the_default_context_ignores():
 def test_the_harness_ships_the_tidy_memory_skill():
     skill = read("skills/tidy-memory/SKILL.md")
     assert skill.startswith("---\nname: Tidy Memory\n")
-    assert "~/.crew/<context>/preferences.md" in skill
-    assert "Confirm deletions or promotions with the user before applying them." in skill
+    text = " ".join(skill.split())
+    assert "~/.crew/<context>/preferences.md" in text
+    assert "No other context's memory is mounted" in text
+    assert "A lesson for the rules, a prompt or a skill is a change to the Crew repository" in text
+    assert "edit no harness file for it" in text
+    assert "act on the user's word" in text

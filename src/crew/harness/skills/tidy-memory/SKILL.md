@@ -1,19 +1,19 @@
 ---
 name: Tidy Memory
-description: Deduplicate preferences, prune stale notes, review runs.jsonl, and promote lessons into AGENTS.md or skills during crew --maintain
+description: Tidy the memory of the session's context in crew --maintain, and turn lessons into proposals for Crew
 ---
 
-## Workflow
+The memory of the session's context `$CREW_CONTEXT` is in `~/.crew/<context>/`. No other context's memory is mounted:
+the user tidies it in a session on that context.
 
-Run this skill during `crew --maintain`, where `~/.crew/<context>/` holds the memory of the session's context `$CREW_CONTEXT` and `~/.config/opencode/` is mounted read-write.
-
-1. Inspect `~/.crew/<context>/preferences.md`:
-   - Merge duplicate or overlapping lines.
-   - Remove obsolete habits.
-   - Keep each file under 50 lines (one concise habit per line).
-2. Inspect `~/.crew/<context>/notes/*.md`:
-   - Group related notes and flag stale or superseded ones.
-   - Propose promoting durable, cross-project rules into `~/.config/opencode/AGENTS.md` (keeping it short and curated) or into a dedicated skill under `~/.config/opencode/skills/<id>/SKILL.md`.
-3. Inspect `~/.crew/<context>/runs.jsonl` if asked to evaluate model slots:
-   - Summarize approval rates, fix rounds, and judge wins by model slug without rewriting `runs.jsonl`.
-4. Confirm deletions or promotions with the user before applying them.
+1. `~/.crew/<context>/preferences.md` holds one habit per line, under 50 lines. Merge lines that say the same, and
+   drop a habit that a later line contradicts.
+2. `~/.crew/<context>/notes/*.md` holds one lesson per file, which starts with its date and repository. Merge notes
+   on one lesson, and drop a note that a later one or a change to its repository made stale. A lesson that keeps
+   coming back becomes a line of `preferences.md`.
+3. A lesson for the rules, a prompt or a skill is a change to the Crew repository: the next version of Crew replaces
+   `~/.config/opencode/`. Write it out for the user as a proposal, with the file, the text and the notes it comes
+   from, and edit no harness file for it.
+4. When the user asks about the models, summarise `~/.crew/<context>/runs.jsonl` per model: how often its work was
+   approved at once, after a fix or not at all, and how often a judge picked it. Never rewrite the file.
+5. Name each line and note you would delete or change, and act on the user's word.
