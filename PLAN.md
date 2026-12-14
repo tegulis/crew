@@ -4,11 +4,7 @@ What is built next and what is left for later. [SPEC.md](SPEC.md) holds the desi
 
 ## Next
 
-- **Platform facts.** Confirm the facts of SPEC §10 by a live run.
-- **Agents across two config layers.** A subagent declared in the harness's `opencode.jsonc` should take its `model`
-  from the context config, as `lead` does from its Markdown file. Until a run confirms the merge, the launcher stops
-  a context that leaves a declared agent without a model.
-- **`default_agent` from `{env:CREW_AGENT}`**, and a permission rule with the action `*`.
+- **Platform assumptions.** Confirm each point of SPEC §10 by a live run, and change the design where one fails.
 - **Level choice.** Run a set of prompts ten times with each candidate `lead` model; count the levels it chose, and
   skipped or reordered steps. This decides the `lead` model and whether a step has to move into code.
 - **Cost per run.** Record the cost of each run in its line of `runs.jsonl`, so the seat review ranks models by it

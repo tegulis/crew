@@ -81,7 +81,8 @@ JAIL (one per project; user `crew` with host uid)
     logs hold no prompt or response.
 - **The harness declares the agents, a context gives them models.** `opencode.jsonc` declares every subagent of §5
   with its prompt and permissions. A context config holds the providers, the policy, a default `model` and one model
-  per agent: a context of yours stays valid when a prompt or a permission changes. OpenCode merges the two.
+  per agent: a context of yours stays valid when a prompt or a permission changes. The design relies on OpenCode
+  merging the two (§10.3).
 - **No project config.** Both jails set `OPENCODE_DISABLE_PROJECT_CONFIG`: a repository's `opencode.json` or
   `.opencode/` could otherwise replace agents, permissions and provider URLs, and start plugins and MCP servers with
   the keys in reach. The switch drops the project's instructions too, so the harness names `$CREW_PROJECT/AGENTS.md`
@@ -206,7 +207,8 @@ of its own.
   vendor behind a letter changes with the tier. A context of yours maps its own models onto the letters.
 - `lead` and `maintain` have their prompt in `agents/`. Workers, reviewers and judges share one prompt file per
   role: `prompts/worker.md`, `prompts/reviewer.md`, `prompts/judge.md`. `lead`'s prompt contains the flow in §6.
-- `CREW_AGENT` selects the default agent: the launcher sets `lead` in a project jail and `maintain` in `--maintain`.
+- **Default agent.** The launcher sets `CREW_AGENT` to `lead` in a project jail and to `maintain` in `--maintain`, and
+  the harness's `default_agent` names `{env:CREW_AGENT}` (§10.3).
 - **Seat rules.** Two workers of one run take two seats, of two labs when the tier has them. A reviewer takes a
   seat of another lab than its worker [R5]: the same lab is allowed, and the report names it. A judge takes a
   seat that neither wrote nor reviewed [R6]: a tier whose seats hold only two labs leaves no third lab, the judge
@@ -412,10 +414,10 @@ context's memory is `~/.crew/<context>/` there, and no `preferences.md` is loade
 18. A worker tidies the commits it added without a question or a backup. `base` is an ancestor of the delivered
     branch unless the task asked to change that history, and no branch or tag from before the run has moved.
 
-## 10. Platform facts
+## 10. Platform assumptions
 
-The design rests on these facts about OpenCode v2, TokenSave and Lyceum, taken from their documentation and
-host spikes. [PLAN.md](PLAN.md) lists what a live run still has to confirm.
+The design rests on these points about OpenCode v2, TokenSave and Lyceum, taken from their documentation and from
+host spikes. A live run has not confirmed them yet: [PLAN.md](PLAN.md) plans it.
 
 1. **Subagents.** The `subagent` tool runs in the background and returns a `sessionID` at once: parallel launches
    work, and the same `sessionID` continues a child for the fix round. `external_directory` is allowed by default,
@@ -428,7 +430,9 @@ host spikes. [PLAN.md](PLAN.md) lists what a live run still has to confirm.
    jail its own server.
 3. **Config syntax.** `agents`, `system`, ordered `permissions` (`action`, `resource`, `effect`), `disabled`,
    top-level `policies`, and `{file:…}`. A relative `{file:…}` resolves against the directory of the config file,
-   which is `/etc/opencode` for a mounted context config: shared prompts are named from the home directory.
+   which is `/etc/opencode` for a mounted context config: shared prompts are named from the home directory. An agent
+   declared in one layer takes the `model` a higher layer gives it and keeps its prompt and permissions.
+   `default_agent` takes `{env:…}`, and a permission rule takes the action `*`.
 4. **Buildx.** A builder with the `docker-container` driver keeps its result in the build cache, where
    `docker run` does not find it; the build passes `--load` when `docker buildx version` answers.
 5. **Single-file bind mounts.** A bind mount of one file keeps serving the old inode after an editor replaces it,
