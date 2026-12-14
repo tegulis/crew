@@ -19,7 +19,7 @@ A team of AI developers you can point at any project, personal or company work.
 
 - No fork of OpenCode, no plugin, no host services.
 - No Docker inside jails, no egress allowlist, no enterprise sandboxing.
-- No cost tracking or budget enforcement (providers do that).
+- No budget enforcement: the provider caps spending.
 - No pushing, PR creation, issue queue or multi-user features.
 - No provider switching in the middle of a run.
 - No guarantees enforced by code inside the jail. Flow rules are prompts; the hard boundaries are mounts and which keys
