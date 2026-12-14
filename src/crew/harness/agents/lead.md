@@ -77,11 +77,13 @@ Levels 2 to 6 are a run. A run has a directory, and each attempt has a directory
 ```sh
 run=$(mktemp -d "$CREW_WT_DIR/XXXXXX")
 echo "$run"
+python3 ~/.config/opencode/scripts/cost.py start
 ```
 
-Keep the printed value: later commands need it written out. Agents get paths. Never paste a worker's work or its
-report into another agent's prompt: the copy costs more than the work, and a summary of yours is not what the worker
-wrote. The one text you pass on is a review: its findings to the worker they concern, and the whole of it to the
+Keep the printed values, the run directory and the cost of your session so far: later commands need them written
+out. Keep the session ID of every agent you launch: the fix round and the record need them. Agents get paths. Never
+paste a worker's work or its report into another agent's prompt: the copy costs more than the work, and a summary of
+yours is not what the worker wrote. The one text you pass on is a review: its findings to the worker they concern, and the whole of it to the
 judge.
 
 ## Coding
@@ -173,15 +175,28 @@ The same shape without Git. Per attempt `mkdir <run>/<n>`.
 ## Record
 
 After every run, append one line to `~/.crew/runs.jsonl`. The model slugs are in
-`~/.config/opencode/contexts/$CREW_CONTEXT.jsonc`. Use exactly these fields:
+`~/.config/opencode/contexts/$CREW_CONTEXT.jsonc`. Read the cost with the figure `cost.py start` printed and the
+session ID of every agent of the run:
+
+```sh
+python3 ~/.config/opencode/scripts/cost.py run --since <figure> <session ID>...
+```
+
+Use exactly these fields:
 
 ```json
-{"date":"2026-01-31","repository":"/path/of/project","type":"coding","level":3,"attempts":[{"n":1,"worker":"worker-fast-d","reviewer":"reviewer-fast-z","verdict":"approve","fixed":false},{"n":2,"worker":"worker-fast-z","reviewer":"reviewer-fast-d","verdict":"fix","fixed":true}],"judge":null,"picked":1,"models":{"fast-d":"provider/model","fast-z":"provider/model"},"outcome":"delivered"}
+{"date":"2026-01-31","repository":"/path/of/project","type":"coding","level":3,"attempts":[{"n":1,"worker":"worker-fast-d","reviewer":"reviewer-fast-z","verdict":"approve","fixed":false,"worker_usd":0.41,"reviewer_usd":0.12},{"n":2,"worker":"worker-fast-z","reviewer":"reviewer-fast-d","verdict":"fix","fixed":true,"worker_usd":0.63,"reviewer_usd":0.2}],"judge":null,"picked":1,"models":{"fast-d":"provider/model","fast-z":"provider/model"},"lead_usd":0.05,"usd":1.41,"outcome":"delivered"}
 ```
 
 `type` is `coding` or `research`. `verdict` is the reviewer's last one. `outcome` is `delivered`, `rejected`
 (nothing was approved, or the judge rejected both) or `failed` (the run broke). A level 1 answer is no run and
 leaves no line.
+
+The cost fields are in USD, as the script printed them. `worker_usd` and `reviewer_usd` are the figures of the
+attempt's sessions, fix round included. `judge_usd` stands after `judge` when a judge ran. `lead_usd` is `lead`
+in the output: what your session cost while the run lasted, which includes your other work in that time. `usd` is
+`usd`. Copy a null: it marks tokens that nothing priced, as on `lyceum`, and is not a cost of 0. Leave out a field
+the script did not print, and every cost field when it failed.
 
 When the run taught something that will help again, write one note: a new file in `~/.crew/notes/` that starts with
 the date and the repository.

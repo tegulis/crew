@@ -15,5 +15,6 @@ the user tidies it in a session on that context.
    `~/.config/opencode/`. Write it out for the user as a proposal, with the file, the text and the notes it comes
    from, and edit no harness file for it.
 4. When the user asks about the models, summarise `~/.crew/<context>/runs.jsonl` per model: how often its work was
-   approved at once, after a fix or not at all, and how often a judge picked it. Never rewrite the file.
+   approved at once, after a fix or not at all, how often a judge picked it, and what its sessions cost (the `*_usd`
+   fields, null where nothing priced the tokens). Never rewrite the file.
 5. Name each line and note you would delete or change, and act on the user's word.

@@ -1,3 +1,4 @@
+import json
 import re
 from importlib import resources
 from pathlib import Path
@@ -468,6 +469,23 @@ def test_lead_removes_a_branch_only_on_the_users_word_and_after_a_backup():
     assert "remove a branch only on the user's word" in flat
     assert prompt.count("git branch -D") == 1
     assert flat.index("Once the user agrees") < flat.index("git tag backup/") < flat.index("git branch -D")
+
+
+def test_lead_records_the_cost_the_script_reads_at_the_start_and_the_end_of_a_run():
+    prompt = read("agents/lead.md")
+    flat = " ".join(prompt.split())
+    assert prompt.count("python3 ~/.config/opencode/scripts/cost.py ") == 2
+    assert flat.index("cost.py start") < flat.index("cost.py run --since <figure> <session ID>...")
+    record = json.loads(re.search(r"```json\n(.*)\n```", prompt).group(1))
+    assert {"lead_usd", "usd"} <= set(record)
+    assert all({"worker_usd", "reviewer_usd"} <= set(attempt) for attempt in record["attempts"])
+    assert "Copy a null: it marks tokens that nothing priced" in flat
+
+
+@pytest.mark.parametrize("path", ["agents/maintain.md", "skills/tidy-memory/SKILL.md"])
+def test_a_summary_of_the_runs_holds_their_cost_and_reads_null_as_unpriced(path):
+    text = " ".join(read(path).split())
+    assert "`*_usd` fields, null where nothing priced the tokens" in text
 
 
 def test_the_seat_review_rechecks_the_providers_the_default_context_ignores():

@@ -248,15 +248,16 @@ of its own.
   `~/.crew/<context>/notes/` holds the date), `maintain` reads `~/.crew/<context>/runs.jsonl` and the incident notes of
   the session's context (§7), checks the current catalog prices, compares the `ignore` list of `default` (§3) with the
   providers of the endpoints OpenRouter's ZDR list marks `safety_retention`, and proposes changes with their evidence.
-  It ranks what is measurable today: first-review verdicts, fix rounds, judge picks, incidents; cost per run is not
-  exposed yet (see [PLAN.md](PLAN.md)), so the ranking leans on list prices until that closes. The aim is an average
-  coding session at subscription economics, a ~100 USD a month flat plan as the reference, without sacrificing quality.
+  It ranks first-review verdicts, fix rounds, judge picks, incidents and the cost per run that `runs.jsonl` records
+  (§6). `lyceum` declares no prices, and whether Lyceum reports a cost is unknown (§10.11): its runs record null
+  figures, and its seats rank by list prices. The aim is an average coding session at subscription economics, a
+  ~100 USD a month flat plan as the reference, without sacrificing quality.
 - **Incidents and bans.** A loop or a distraction is recorded as a flag with its kind: repeated-command loop,
   deliberation loop, other distraction. A flag never bans on its own. The first remedies are not the model: the
   loop guards above, and the serving provider behind the request once it is visible (see [PLAN.md](PLAN.md)),
   because a provider's serving of a request is a cause no prompt fixes. A model is banned only when
   evidence that survives those remedies points at the model itself: the same kind of incident again after the guards
-  are in place, or bad ROI once cost per run is measurable. A ban names its reason and the date the model may return;
+  are in place, or bad ROI in the recorded cost per run. A ban names its reason and the date the model may return;
   a banned model holds no seat until then, a flagged model keeps its seat until a review moves it.
 
 ## 6. Flow
@@ -311,12 +312,18 @@ never pastes one agent's work into another agent's prompt.
    deliverable, create no branch, leave every worktree and branch in place, and report where they are.
 8. **Report.** Delivered branch, what changed, the level, which checks actually ran and who ran them, anything left
    behind. Append one line to `~/.crew/runs.jsonl` (date, repository, type, level, attempts with their agents and
-   verdicts, models, outcome). If something reusable came up, write one note.
+   verdicts, models, outcome, cost). If something reusable came up, write one note.
 
 **History.** A jail rule keeps the history a task starts with, unless the task explicitly asks to change it. A worker
 then rewrites on the branch of its attempt, and your branches and tags keep the old commits. The commits a worker
 added are its own to amend, reorder, squash and drop, without your word and without a backup: it cannot ask (§5), the
 rules for agents have it refactor its batch, and nothing builds on those commits before delivery.
+
+**Cost.** `lead` records the cost in USD of each agent's session, the fix round included, and the sum of the run
+from `scripts/cost.py` (§10.11). Its own part is the growth of its session's cost from the start of the run to the
+record: that holds its other work in that time and misses the steps after the record, so it is approximate, and
+the seat review does not rank by it. Tokens at a cost of 0 mean that nothing priced them (`lyceum`): the figure,
+and the sum, are null, not 0. A figure the script cannot read is left out.
 
 **Research.** The same shape without Git. The attempt directory holds the worker's answer as a file: a URL and the
 date of the source for every claim, and its own estimates marked as such. The reviewer opens the sources. `lead`
@@ -460,7 +467,7 @@ source and host spikes. A live run has not confirmed them yet: [PLAN.md](PLAN.md
     excludes its children's, and a continued session adds to its row. The cost is the `usage.cost` the provider
     reports (OpenRouter always does), else the model's price in the catalog or the config, else 0. The shell tool sets
     `OPENCODE_SESSION_ID` to the session it runs in, and a read-only connection reads the database while OpenCode
-    writes it. `scripts/cost.py` relies on these points.
+    writes it. `scripts/cost.py` relies on these points. Whether Lyceum reports `usage.cost` is unknown.
 
 ## 11. Sources
 
