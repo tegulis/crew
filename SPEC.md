@@ -140,8 +140,11 @@ Python with Click, installed as the command `crew`. It needs Docker and Git on t
   starts; its coding runs end at step 2 of §6.
 - **Harness.** The package owns the harness. The copy in `~/.crew/shared/opencode/` carries a stamp: the version of
   Crew and a digest of the packaged files. When the stamp differs from the package, the launcher replaces the whole
-  copy without asking: new files arrive, old files go, edits are lost. Only the context files the package does not
-  ship stay. A change that should last is made in the Crew repository.
+  copy without asking: new files arrive, old files go, edits are lost. Only your context files stay; the copy's
+  `.contexts` names those the package placed, and for a copy from before that file, `default` and `lyceum` are the
+  package's. When a new version ships a context under the name of yours, yours stays, so its projects keep their
+  keys, memory and providers, and the shipped one arrives beside it as `<name>.jsonc.shipped`, which is no context;
+  the launch message names it. A change that should last is made in the Crew repository.
 - **Context check.** OpenCode goes on without a config it cannot parse and without a statement or a model it does
   not accept. So the launch stops when the harness's `opencode.jsonc` or the context's config is missing, does not
   parse or is not of the shape it expects, when a policy statement is not well formed, when a `model` is not a

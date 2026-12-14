@@ -186,7 +186,7 @@ def _broken(home: Home, path: Path, problem: str) -> CrewError:
 
 def _shipped(home: Home, path: Path) -> bool:
     """Whether the package owns the file: it ships the context and replaces it with every version."""
-    return path.parent == home.harness / "contexts" and path.stem in harness.shipped_contexts()
+    return path.parent == home.harness / "contexts" and path.stem in harness.owned_contexts(home)
 
 
 def key_file(home: Home, context: str) -> Path:

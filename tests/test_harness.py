@@ -485,3 +485,58 @@ def test_the_harness_ships_the_tidy_memory_skill():
     assert "A lesson for the rules, a prompt or a skill is a change to the Crew repository" in text
     assert "edit no harness file for it" in text
     assert "act on the user's word" in text
+
+
+def test_a_context_of_the_users_keeps_its_name_when_a_new_version_ships_one_of_that_name(seeded):
+    (seeded.harness / "contexts" / "lyceum.jsonc").write_text('{ "model": "lyceum/z-ai/glm-5.3" }')
+    (seeded.harness / ".contexts").write_text("default\n")
+    (seeded.harness / ".stamp").write_text("0.4.2 0123456789abcdef\n")
+
+    message = harness.sync(seeded)
+
+    aside = seeded.harness / "contexts" / "lyceum.jsonc.shipped"
+    assert message.endswith(
+        f"Kept your contexts: lyceum. Crew {__version__} ships a context lyceum too: yours stays, and the shipped one "
+        f"is {aside}."
+    )
+    assert (seeded.harness / "contexts" / "lyceum.jsonc").read_text() == '{ "model": "lyceum/z-ai/glm-5.3" }'
+    assert aside.read_text() == read("contexts/lyceum.jsonc")
+    assert contexts.names(seeded) == ["default", "lyceum"]
+
+    (seeded.harness / ".stamp").write_text("0.4.3 0123456789abcdef\n")
+    assert "ships a context lyceum too" in harness.sync(seeded)
+    assert (seeded.harness / "contexts" / "lyceum.jsonc").read_text() == '{ "model": "lyceum/z-ai/glm-5.3" }'
+
+
+def test_a_shipped_context_arrives_once_the_users_of_that_name_is_gone(seeded):
+    (seeded.harness / "contexts" / "lyceum.jsonc").write_text('{ "model": "lyceum/z-ai/glm-5.3" }')
+    (seeded.harness / ".contexts").write_text("default\n")
+    (seeded.harness / ".stamp").write_text("0.4.2 0123456789abcdef\n")
+    harness.sync(seeded)
+    (seeded.harness / "contexts" / "lyceum.jsonc").unlink()
+    (seeded.harness / ".stamp").write_text("0.4.3 0123456789abcdef\n")
+
+    assert harness.sync(seeded).endswith(f"by the one of Crew {__version__}.")
+    assert (seeded.harness / "contexts" / "lyceum.jsonc").read_text() == read("contexts/lyceum.jsonc")
+    assert not (seeded.harness / "contexts" / "lyceum.jsonc.shipped").exists()
+    assert (seeded.harness / ".contexts").read_text() == "default\nlyceum\n"
+
+
+def test_a_copy_without_the_list_of_its_contexts_counts_default_and_lyceum_as_the_packages(seeded):
+    (seeded.harness / ".contexts").unlink()
+    assert harness.owned_contexts(seeded) == {"default", "lyceum"}
+    (seeded.harness / "contexts" / "lyceum.jsonc").write_text("{}")
+    (seeded.harness / ".stamp").write_text("0.4.2 0123456789abcdef\n")
+    harness.sync(seeded)
+    assert (seeded.harness / "contexts" / "lyceum.jsonc").read_text() == read("contexts/lyceum.jsonc")
+    assert (seeded.harness / ".contexts").read_text() == "default\nlyceum\n"
+
+
+def test_a_copy_without_the_list_keeps_a_context_of_the_users_that_a_newer_package_ships(seeded, monkeypatch):
+    """As if the package shipped `lyceum` first after the versions without the list."""
+    monkeypatch.setattr(harness, "PLACED_BEFORE_THE_LIST", frozenset({"default"}))
+    (seeded.harness / ".contexts").unlink()
+    (seeded.harness / "contexts" / "lyceum.jsonc").write_text("{}")
+    (seeded.harness / ".stamp").write_text("0.4.2 0123456789abcdef\n")
+    assert "ships a context lyceum too" in harness.sync(seeded)
+    assert (seeded.harness / "contexts" / "lyceum.jsonc").read_text() == "{}"

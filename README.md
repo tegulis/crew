@@ -46,7 +46,8 @@ Its root `AGENTS.md` is loaded.
 
 The package owns the harness: a launch after an upgrade replaces the copy in `~/.crew/shared/opencode/`, edits
 included. A context of your own is a copy of `contexts/default.jsonc` or `contexts/lyceum.jsonc` under another name and
-stays; it holds the providers, the provider policy, a default model and a model per agent, with its reasoning level.
+stays, also when a later version ships a context of that name (SPEC.md §4); it holds the providers, the provider
+policy, a default model and a model per agent, with its reasoning level.
 
 `CREW_HOME` puts all state somewhere else than `~/.crew`, so two versions of Crew can run side by side.
 

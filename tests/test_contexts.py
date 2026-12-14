@@ -185,6 +185,17 @@ def test_a_broken_context_of_the_package_names_the_stamp(home):
     assert "crew --maintain" not in error.value.message
 
 
+def test_a_broken_context_of_the_user_under_a_shipped_name_names_maintain(home):
+    """The copy's list says the package did not place `lyceum.jsonc`: it is the user's, and no stamp restores it."""
+    declare(home, "{}", "{}")
+    (home.harness / harness.PLACED).write_text("default\n")
+    (home.harness / "contexts" / "lyceum.jsonc").write_text("{ broken")
+    with pytest.raises(CrewError) as error:
+        contexts.require_models(home, "lyceum")
+    assert "crew --maintain --context <another one>" in error.value.message
+    assert harness.STAMP not in error.value.message
+
+
 @pytest.mark.parametrize("missing", ["opencode.jsonc", "contexts/default.jsonc"])
 def test_a_missing_config_stops_the_launch(home, missing):
     declare(home, "{}", "{}")
