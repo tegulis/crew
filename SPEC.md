@@ -351,7 +351,7 @@ context's memory is `~/.crew/<context>/` there, and no `preferences.md` is loade
   summary and `runs.jsonl` make that visible; nothing prevents it.
 - **Provider keys are readable inside the jail**, like any secret in `<project>`. A hostile repository could
   exfiltrate the keys of its own context. Use dedicated keys with provider-side spend caps. Keys of other contexts
-  are never present.
+  are not mounted.
 - **`<project>` is mounted read-write.** Worktrees keep your checkout untouched in normal operation; a confused agent
   could still alter it. Push important work first. The record of a linked worktree you add while a jail runs is
   writable there, and `git worktree prune` in that jail would delete it.
@@ -359,6 +359,10 @@ context's memory is `~/.crew/<context>/` there, and no `preferences.md` is loade
   `.git/config` and `.git/hooks` close only some of the ways: a `.git/commondir`, a repository or a submodule config
   planted in the checkout or under `.git`, a `.git/hooks` that was missing at the launch, and the run worktrees stay
   open.
+- **A link at `.git/config` or `.git/hooks` is mounted where it points.** The launcher mounts both read-only when
+  they exist and follows a symbolic link. A jail that finds one of them missing can create it as a link to a host
+  directory, such as `~/.crew/keys` or `~/.ssh`, and the next launch mounts that directory into the jail: the keys
+  of another context are then present after all.
 - **Memory is shared across projects within a context**, so one repository can plant misleading habits for the others
   in that context.
 - **Leftovers accumulate:** the run directories of rejected or crashed runs, the `crew-tmp` branches of every
