@@ -451,6 +451,9 @@ host spikes. A live run has not confirmed them yet: [PLAN.md](PLAN.md) plans it.
    keeps its configuration and locks in the jail's home. `tokensave serve` under `mcp.servers` needs no
    `tokensave install` in the read-only harness. A `tool.use` policy with the resource `<server>_<tool>:*` blocks or
    allows an MCP tool for every agent; a blocked tool is still listed.
+10. **`lead`'s questions and to-do list.** `lead` can ask the user through OpenCode's `question` tool and keep a
+    to-do list with `todowrite`. No permission rule in the frontmatter of `lead` denies either, and an action that no
+    rule names is allowed or asked for in `lead`'s interactive session. Subagents deny `question` on purpose.
 
 ## 11. Sources
 
