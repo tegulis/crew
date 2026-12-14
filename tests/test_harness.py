@@ -60,7 +60,7 @@ def test_the_first_sync_copies_the_harness_with_its_stamp(tmp_path):
     assert harness.sync(home) == f"Copied the default harness to {home.harness}."
     for name in ("AGENTS.md", "opencode.jsonc", "cli.json", "agents/lead.md", "agents/maintain.md",
                  "prompts/worker.md", "prompts/reviewer.md", "prompts/judge.md", "contexts/default.jsonc",
-                 "contexts/lyceum.jsonc", "skills/tidy-memory/SKILL.md"):
+                 "contexts/lyceum.jsonc", "skills/tidy-memory/SKILL.md", "scripts/cost.py"):
         assert (home.harness / name).is_file(), name
     assert (home.harness / "skills").is_dir()
     assert not (home.harness / "__init__.py").exists()

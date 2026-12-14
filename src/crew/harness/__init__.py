@@ -1,7 +1,7 @@
 """The harness of the package and its copy on the host.
 
 The files next to this module are OpenCode configuration, not Python: `AGENTS.md`, `opencode.jsonc`, `cli.json`,
-`agents/`, `prompts/` and `contexts/`. SPEC.md §5 to §7 say what they hold.
+`agents/`, `prompts/`, `skills/`, `scripts/` and `contexts/`. SPEC.md §5 to §7 say what they hold.
 """
 
 import hashlib

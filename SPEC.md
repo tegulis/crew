@@ -32,7 +32,7 @@ HOST
 ├─ ~/.crew/keys/<context>.env        provider keys for that context (mode 600)
 ├─ ~/.crew/projects/<slug>           one line: the project's context
 ├─ ~/.crew/shared/opencode/          HARNESS: AGENTS.md, opencode.jsonc, cli.json, agents/, prompts/,
-│                                    skills/, contexts/<context>.jsonc
+│                                    skills/, scripts/, contexts/<context>.jsonc
 ├─ ~/.crew/system/<context>/         opencode.json, opencode.jsonc, agents: links into the harness mount
 ├─ ~/.crew/memory/<context>/         preferences.md, notes/, runs.jsonl
 ├─ ~/.crew/homes/<slug>/             private home per project (sessions, caches)
@@ -420,8 +420,8 @@ session's: each context is tidied in a session of its own.
 
 ## 10. Platform assumptions
 
-The design rests on these points about OpenCode v2, TokenSave and Lyceum, taken from their documentation and from
-host spikes. A live run has not confirmed them yet: [PLAN.md](PLAN.md) plans it.
+The design rests on these points about OpenCode v2, TokenSave and Lyceum, taken from their documentation, OpenCode's
+source and host spikes. A live run has not confirmed them yet: [PLAN.md](PLAN.md) plans it.
 
 1. **Subagents.** The `subagent` tool runs in the background and returns a `sessionID` at once: parallel launches
    work, and the same `sessionID` continues a child for the fix round. `external_directory` is allowed by default,
@@ -454,6 +454,13 @@ host spikes. A live run has not confirmed them yet: [PLAN.md](PLAN.md) plans it.
 10. **`lead`'s questions and to-do list.** `lead` can ask the user through OpenCode's `question` tool and keep a
     to-do list with `todowrite`. No permission rule in the frontmatter of `lead` denies either, and an action that no
     rule names is allowed or asked for in `lead`'s interactive session. Subagents deny `question` on purpose.
+11. **Cost of a session.** OpenCode keeps each session's cost in USD in the column `cost` of the table `session_v2`
+    of its SQLite database, which `opencode debug paths db` names (`opencode.db` in its data directory otherwise).
+    Each finished step, title and compaction adds its cost to the row of the session that ran it: a parent's row
+    excludes its children's, and a continued session adds to its row. The cost is the `usage.cost` the provider
+    reports (OpenRouter always does), else the model's price in the catalog or the config, else 0. The shell tool sets
+    `OPENCODE_SESSION_ID` to the session it runs in, and a read-only connection reads the database while OpenCode
+    writes it. `scripts/cost.py` relies on these points.
 
 ## 11. Sources
 
