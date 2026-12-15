@@ -253,12 +253,15 @@ of its own.
   figures, and its seats rank by list prices. The aim is an average coding session at subscription economics, a
   ~100 USD a month flat plan as the reference, without sacrificing quality.
 - **Incidents and bans.** A loop or a distraction is recorded as a flag with its kind: repeated-command loop,
-  deliberation loop, other distraction. A flag never bans on its own. The first remedies are not the model: the
-  loop guards above, and the serving provider behind the request once it is visible (see [PLAN.md](PLAN.md)),
-  because a provider's serving of a request is a cause no prompt fixes. A model is banned only when
+  deliberation loop, other distraction. A flag never bans on its own. The first remedy is not the model: the
+  loop guards above. A model is banned only when
   evidence that survives those remedies points at the model itself: the same kind of incident again after the guards
   are in place, or bad ROI in the recorded cost per run. A ban names its reason and the date the model may return;
   a banned model holds no seat until then, a flagged model keeps its seat until a review moves it.
+  **Decided 2026-12-15:** an incident names the model only, not the serving provider behind OpenRouter. OpenCode 2.4.3
+  stores neither OpenRouter's generation ID nor the serving provider, so a session cannot record them. The routes that
+  could (a plugin, a logging proxy as `baseURL`, OpenRouter Broadcast to an outside collector) break the non-goals "no
+  plugin" and "no host services" (§2). A provider's serving of a request stays an unrecorded possible cause.
 
 ## 6. Flow
 

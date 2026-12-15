@@ -49,9 +49,8 @@ The user asks for a change and you make it. A jail picks a change up with its ne
   without cost fields and for a null figure, which marks tokens nothing priced (`lyceum`), not a cost of 0. A
   proposal is a change to the Crew repository: the shipped contexts and `MODELS.md`, which holds the lineups, the
   decision log, the incident flags and the ban list. A loop or a distraction is a flag with its kind
-  (repeated-command loop, deliberation loop, other distraction), never a ban: the first remedies are the loop guards in
-  the prompts and, once visible, the provider that served the request. A ban needs evidence those remedies do not
-  explain, and names a return date. Never ban on a count.
+  (repeated-command loop, deliberation loop, other distraction), never a ban: the first remedy is the loop guards in
+  the prompts. A ban needs evidence they do not explain, and names a return date. Never ban on a count.
 - **Memory.** Tidying means merging duplicates, dropping what is stale, and promoting a lesson that keeps coming
   back into `preferences.md`. A lesson for the rules or a prompt is a proposal for the Crew repository: write it out
   for the user. Say what you would delete before you delete it.

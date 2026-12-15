@@ -7,10 +7,6 @@ What is built next and what is left for later. [SPEC.md](SPEC.md) holds the desi
 - **Platform assumptions.** Confirm each point of SPEC §10 by a live run, and change the design where one fails.
 - **Level choice.** Run a set of prompts ten times with each candidate `lead` model; count the levels it chose, and
   skipped or reordered steps. This decides the `lead` model and whether a step has to move into code.
-- **The serving provider behind OpenRouter.** OpenRouter reports which provider served a request. Find out whether
-  OpenCode exposes it to the session, so the incident entries in [MODELS.md](MODELS.md) and `runs.jsonl` can hold it:
-  a looping or distracted session may be the serving of one provider, not the model. Research it with the cost per
-  run, which needs the same session data.
 
 ## Later
 
