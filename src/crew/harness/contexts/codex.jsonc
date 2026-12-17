@@ -5,8 +5,8 @@
   // with ChatGPT. The package owns this file and replaces it with each version. A context of your own is a copy
   // under another name: it stays.
   // Key file: ~/.crew/keys/codex.env, empty and mode 600 (`install -m 600 /dev/null ~/.crew/keys/codex.env`). The
-  // provider takes no API key, so there is no `env`. The credential is a Sign in with ChatGPT login, made once in
-  // each project's jail and in the maintain jail of this context; SPEC.md §3 "Login providers" gives the steps.
+  // provider takes no API key, so there is no `env`. The credential is a Sign in with ChatGPT login, made once for
+  // the context and kept in its OpenCode database; SPEC.md §3 "Login providers" gives the steps.
   // Usage counts against your plan, so a session reports no cost (SPEC.md §6).
   // Retention: this is a personal-plan login, not the API. There is no ZDR setting on this route and no request
   // field for it, so the provider has no `body`. A personal plan trains on content by default; the only opt-out is

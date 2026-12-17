@@ -64,7 +64,7 @@ def test_a_missing_key_file_stops_with_the_file_and_the_variables(home):
         contexts.key_file(home, "default")
     assert str(home.key_file("default")) in error.value.message
     assert "It must define OPENROUTER_API_KEY." in error.value.message
-    assert "opencode auth login" not in error.value.message
+    assert "takes a login" not in error.value.message
 
 
 def test_a_context_whose_provider_needs_no_key_names_its_empty_key_file(home):
@@ -75,8 +75,7 @@ def test_a_context_whose_provider_needs_no_key_names_its_empty_key_file(home):
     assert f"install -m 600 /dev/null {home.key_file('codex')}" in message
     assert "the file may stay empty" in message
     assert "It must define" not in message
-    assert "`opencode auth login` in `crew --shell <project>`" in message
-    assert "`crew --shell --maintain --context codex` for the maintain session" in message
+    assert "made once for the context and kept in its database" in message
     assert "paste that address" in message
 
 

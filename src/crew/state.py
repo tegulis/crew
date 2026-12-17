@@ -52,10 +52,17 @@ class Home:
         """The file that names a project's context."""
         return self.root / "projects" / slug
 
+    def database(self, context: str) -> Path:
+        """The directory of the context's OpenCode database: its sessions and its logins.
+
+        Every jail of the context mounts it, and no jail of another context does.
+        """
+        return self.root / "db" / validate_context_name(context)
+
     def jail_home(self, context: str, slug: str) -> Path:
         """The home of a project's jail in a context, or of the maintain jail when `slug` is "maintain".
 
-        A context's jails see no other context's homes, so a login one of them keeps there stays in that context.
+        A context's jails see no other context's homes.
         """
         return self.root / "homes" / validate_context_name(context) / slug
 

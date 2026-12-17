@@ -33,8 +33,8 @@ Vertex or OpenAI, which have Safety Retention endpoints: those may keep prompts 
 the account's privacy settings too, which excludes them at any provider. `lyceum` sends nothing for retention: under
 Lyceum's terms for commercial customers, inputs and outputs of inference are not stored beyond what is technically
 necessary. `codex` runs a ChatGPT Pro subscription through OpenCode's `openai` provider, and usage counts against the
-plan. Its credential is a Sign in with ChatGPT login, made once in each project's jail and in the maintain jail of
-`codex`, and no jail of another context can read it. There is no ZDR on this route, and a personal plan trains by
+plan. Its credential is a Sign in with ChatGPT login, made once for the context: every jail of `codex` uses it, and
+no jail of another context can read it. There is no ZDR on this route, and a personal plan trains by
 default until the account's data controls opt out. Do not use it for work that must not train a model.
 [SPEC.md](SPEC.md) §3 says what is retained all the same, and how to sign in.
 
@@ -53,7 +53,8 @@ included. A context of your own starts as a copy of a shipped one (`contexts/def
 `contexts/lyceum.jsonc` or `contexts/codex.jsonc`) under another name and stays, also when a later version ships a
 context of that name (SPEC.md §4); it holds the providers, the provider policy, a default model and a model per agent,
 with its reasoning level. A provider may leave out `env` and take a login, as `codex` does: the key file is still
-required, and the login is kept in the jail's home (SPEC.md §3).
+required, and the login is kept in the context's OpenCode database, which the context's jails share with their
+sessions (SPEC.md §3).
 
 `CREW_HOME` puts all state somewhere else than `~/.crew`, so two versions of Crew can run side by side.
 

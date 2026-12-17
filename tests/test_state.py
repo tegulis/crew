@@ -28,6 +28,7 @@ def test_paths_follow_the_layout_of_the_spec(tmp_path):
     assert home.binding("app-12345678") == tmp_path / "projects/app-12345678"
     assert home.jail_home("default", "app-12345678") == tmp_path / "homes/default/app-12345678"
     assert home.jail_home("default", "maintain") == tmp_path / "homes/default/maintain"
+    assert home.database("default") == tmp_path / "db/default"
     assert home.worktrees("app-12345678") == tmp_path / "wt/app-12345678"
 
 

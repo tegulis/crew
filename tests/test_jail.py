@@ -59,6 +59,7 @@ def test_a_project_jail_mounts_what_the_spec_lists(home, project):
         (str(home.harness), "/home/crew/.config/opencode", True),
         (str(home.system("default")), "/etc/opencode", True),
         (str(home.memory("default")), "/home/crew/.crew", False),
+        (str(home.database("default")), "/var/lib/opencode", False),
     ]
 
 
@@ -71,6 +72,7 @@ def test_every_mount_source_exists_before_docker_would_create_it_as_root(home, p
     assert (jail_home / ".config/tokensave").is_dir()
     assert (jail_home / ".local/state/tokensave").is_dir()
     assert (jail_home / ".crew").is_dir()
+    assert home.database("default").stat().st_mode & 0o777 == 0o700
 
 
 def test_a_directory_without_git_gets_no_git_mounts(home, tmp_path, git_config):
@@ -132,6 +134,7 @@ def test_the_environment_names_context_agent_and_worktrees(home, project):
         "CREW_PROJECT": str(project),
         "OPENCODE_DISABLE_FREE_MODELS": "1",
         "OPENCODE_DISABLE_PROJECT_CONFIG": "1",
+        "OPENCODE_DB": "/var/lib/opencode/opencode.db",
         "TOKENSAVE_STATE_DIR": "/home/crew/.local/state/tokensave",
         "TOKENSAVE_USER_CONFIG_DIR": "/home/crew/.config/tokensave",
         **GIT_SETTINGS_ENV,
@@ -287,6 +290,7 @@ def test_the_maintain_jail_mounts_harness_and_the_memory_of_its_context_writable
         (str(home.harness), "/home/crew/.config/opencode", False),
         (str(home.system("default")), "/etc/opencode", True),
         (str(home.memory("default")), "/home/crew/.crew/default", False),
+        (str(home.database("default")), "/var/lib/opencode", False),
     ]
     assert (home.jail_home("default", "maintain") / ".crew" / "default").is_dir()
     assert jail_.env == {
@@ -294,6 +298,7 @@ def test_the_maintain_jail_mounts_harness_and_the_memory_of_its_context_writable
         "CREW_AGENT": "maintain",
         "OPENCODE_DISABLE_FREE_MODELS": "1",
         "OPENCODE_DISABLE_PROJECT_CONFIG": "1",
+        "OPENCODE_DB": "/var/lib/opencode/opencode.db",
         "TOKENSAVE_STATE_DIR": "/home/crew/.local/state/tokensave",
         "TOKENSAVE_USER_CONFIG_DIR": "/home/crew/.config/tokensave",
     }
@@ -343,30 +348,46 @@ def test_a_small_docker_host_still_gives_one_cpu():
     assert Limits.of(2, 4 * 2**30).cpus == 1
 
 
-def home_mount(jail_: Jail) -> Path:
-    return mounts(jail_)["/home/crew"].source
+def database_mount(jail_: Jail) -> Path:
+    """The host directory of the jail's OpenCode database, after checking that OpenCode is told to use it."""
+    assert jail_.env["OPENCODE_DB"] == "/var/lib/opencode/opencode.db"
+    return mounts(jail_)["/var/lib/opencode"].source
 
 
-def test_a_login_kept_in_one_contexts_project_home_is_not_in_the_home_of_another(home, project):
-    """A project rebound to another context gets another home: a login in the first stays out of reach."""
-    personal = home_mount(jail.project_jail(home, project, "codex", home.key_file("codex")))
-    login = personal / ".local/share/opencode/auth.json"
-    login.parent.mkdir(parents=True)
-    login.write_text("token")
-    company = home_mount(jail.project_jail(home, project, "company", home.key_file("company")))
-    assert company != personal
-    assert not company.is_relative_to(personal) and not personal.is_relative_to(company)
-    assert not (company / ".local/share/opencode/auth.json").exists()
+def test_every_jail_of_a_context_shares_its_database(home, project, tmp_path, git_config):
+    """A login, a row of the database, made in one jail of a context is there in every other one."""
+    other = tmp_path / "code" / "blog"
+    other.mkdir()
+    shared = {
+        database_mount(jail.project_jail(home, project, "codex", home.key_file("codex"))),
+        database_mount(jail.project_jail(home, other, "codex", home.key_file("codex"))),
+        database_mount(jail.maintain_jail(home, "codex", home.key_file("codex"))),
+    }
+    assert shared == {home.database("codex")}
 
 
-def test_a_login_kept_in_one_contexts_maintain_home_is_not_in_the_home_of_another(home):
-    personal = home_mount(jail.maintain_jail(home, "codex", home.key_file("codex")))
-    login = personal / ".local/share/opencode/auth.json"
-    login.parent.mkdir(parents=True)
-    login.write_text("token")
-    company = home_mount(jail.maintain_jail(home, "company", home.key_file("company")))
-    assert company != personal
-    assert not company.is_relative_to(personal) and not personal.is_relative_to(company)
-    assert not (company / ".local/share/opencode/auth.json").exists()
-    assert sorted(path.name for path in (company / ".crew").iterdir()) == ["company"]
+def test_no_jail_of_another_context_sees_the_database(home, project):
+    """A project rebound to another context, and the other context's maintain jail, mount another database."""
+    personal = database_mount(jail.project_jail(home, project, "codex", home.key_file("codex")))
+    (personal / "opencode.db").write_text("login")
+    for company in (
+        jail.project_jail(home, project, "company", home.key_file("company")),
+        jail.maintain_jail(home, "company", home.key_file("company")),
+    ):
+        for mount in company.mounts:
+            assert not personal.is_relative_to(mount.source), mount
+            assert not mount.source.is_relative_to(personal), mount
+        assert not (database_mount(company) / "opencode.db").exists()
 
+
+def test_a_context_keeps_a_home_per_project_and_one_for_maintain(home, project, tmp_path, git_config):
+    other = tmp_path / "code" / "blog"
+    other.mkdir()
+    homes = [
+        mounts(jail.project_jail(home, project, "codex", home.key_file("codex")))["/home/crew"].source,
+        mounts(jail.project_jail(home, other, "codex", home.key_file("codex")))["/home/crew"].source,
+        mounts(jail.maintain_jail(home, "codex", home.key_file("codex")))["/home/crew"].source,
+        mounts(jail.maintain_jail(home, "company", home.key_file("company")))["/home/crew"].source,
+    ]
+    assert len(set(homes)) == len(homes)
+    assert sorted(path.name for path in (homes[3] / ".crew").iterdir()) == ["company"]

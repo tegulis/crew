@@ -35,7 +35,8 @@ HOST
 │                                    skills/, scripts/, contexts/<context>.jsonc
 ├─ ~/.crew/system/<context>/         opencode.json, opencode.jsonc, agents: links into the harness mount
 ├─ ~/.crew/memory/<context>/         preferences.md, notes/, runs.jsonl
-├─ ~/.crew/homes/<context>/<slug>/   private home per context and project (sessions, caches, logins)
+├─ ~/.crew/db/<context>/             OpenCode's database of the context: sessions, logins (mode 700)
+├─ ~/.crew/homes/<context>/<slug>/   private home per context and project (snapshots, logs, caches, indexes)
 ├─ ~/.crew/homes/<context>/maintain/ the home of the context's maintain jail
 └─ ~/.crew/wt/<slug>/                run directories: external worktrees, research answers
 
@@ -48,24 +49,25 @@ JAIL (one per project; user `crew` with host uid)
   /home/crew/.config/opencode ← shared/opencode                   ro
   /etc/opencode             ← system/<context>                    ro
   /home/crew/.crew          ← memory/<context>                    rw
-  env: keys/<context>.env, CREW_PROJECT, CREW_WT_DIR, CREW_CONTEXT, CREW_AGENT,
+  /var/lib/opencode         ← db/<context>                        rw
+  env: keys/<context>.env, CREW_PROJECT, CREW_WT_DIR, CREW_CONTEXT, CREW_AGENT, OPENCODE_DB,
        OPENCODE_DISABLE_FREE_MODELS, OPENCODE_DISABLE_PROJECT_CONFIG, TOKENSAVE_STATE_DIR, TOKENSAVE_USER_CONFIG_DIR,
        GIT_AUTHOR_NAME/EMAIL, GIT_COMMITTER_NAME/EMAIL, GIT_CONFIG_COUNT/KEY_<n>/VALUE_<n> (identity, gc settings)
 ```
 
 - **`CREW_HOME`** names another directory than `~/.crew`. Two versions of Crew that are compared need one each:
   sharing it, both run whichever harness was installed last.
-- **Context** = one key file + one model config + one memory directory + its jails' homes. A context exists when
-  `contexts/<context>.jsonc` exists. The package ships three, `default` (every model through OpenRouter), `lyceum`
-  (Lyceum serverless inference) and `codex` (a ChatGPT Pro subscription through OpenCode's `openai` provider, signed
-  in with ChatGPT); any other is yours. A provider whose key is not in the context's key file, or whose login is not
-  in the jail's home, cannot be used from that jail. A `provider.use` policy of the harness denies every provider and
-  the context's allows its own: when OpenCode drops a context it cannot read, as a running jail would with a file
-  broken meanwhile, no provider is left.
+- **Context** = one key file + one model config + one memory directory + one OpenCode database + its jails' homes.
+  A context exists when `contexts/<context>.jsonc` exists. The package ships three, `default` (every model through
+  OpenRouter), `lyceum` (Lyceum serverless inference) and `codex` (a ChatGPT Pro subscription through OpenCode's
+  `openai` provider, signed in with ChatGPT); any other is yours. A provider whose key is not in the context's key
+  file, or whose login is not in the context's database, cannot be used from that jail. A `provider.use` policy of
+  the harness denies every provider and the context's allows its own: when OpenCode drops a context it cannot read,
+  as a running jail would with a file broken meanwhile, no provider is left.
 - **Login providers.** A provider that declares no `env` takes a login instead of a key, as `codex` does. The key
   file is still required, mode 600, and may stay empty (`GH_TOKEN` is optional). OpenCode keeps the login in the
-  jail's home, which belongs to one context (below): each project's jail and the context's maintain jail need a login
-  of their own, and no jail of another context sees it. The launcher's stop for a missing key file gives the steps.
+  context's database (below): one login serves every jail of the context, and no jail of another context sees it.
+  The launcher's stop for a missing key file gives the steps.
   For `codex`: in `crew --shell <project>`, or `crew --shell --maintain --context codex`, run `opencode auth login`,
   choose OpenAI and "Sign in with ChatGPT", open the link in a browser on the host and allow token sharing, which
   OpenCode requires. The browser then lands on an address in the jail, which publishes no port: paste that address
@@ -131,10 +133,17 @@ JAIL (one per project; user `crew` with host uid)
   runs on its own, and `gc.worktreePruneExpire=never`, which keeps the records a `git gc` would expire, such as that
   of a worktree you add while the jail runs. The jail rules forbid `git gc`, `git maintenance` and
   `git worktree prune`.
-- **Private home per context and project** keeps OpenCode sessions, locks and caches from colliding across concurrent
-  jails. A home belongs to one context, and so does the maintain jail's (`homes/<context>/maintain`): what a session
-  leaves there, such as a provider's login or a transcript, stays out of the jails of other contexts. A project
-  rebound with `crew --context` starts in the home of its new context, and the old one stays for a return.
+- **One OpenCode database per context.** OpenCode keeps sessions and logins in one SQLite database. Every jail of a
+  context mounts `db/<context>` at `/var/lib/opencode`, and `OPENCODE_DB` names the database there: a login made in
+  one jail serves them all, and no jail of another context mounts it. Between contexts the jails stay apart. Between
+  the projects of one context and its maintain jail the database is shared, sessions included: a jail can read the
+  transcripts of the context's other projects. OpenCode lists and continues only the sessions of the project it
+  starts in (§10.13). The directory is created with mode 700, since it holds the logins.
+- **Private home per context and project** keeps OpenCode's snapshots, logs and caches and TokenSave's index apart
+  across concurrent jails. A home belongs to one context, and so does the maintain jail's
+  (`homes/<context>/maintain`): what a session leaves there stays out of the jails of other contexts. A project
+  rebound with `crew --context` starts in the home and the database of its new context, and the old ones stay for a
+  return.
 
 ## 4. Launcher
 
@@ -386,10 +395,17 @@ session's: each context is tidied in a session of its own.
 - **Provider keys are readable inside the jail**, like any secret in `<project>`. A hostile repository could
   exfiltrate the keys of its own context. Use dedicated keys with provider-side spend caps. Keys of other contexts
   are not mounted.
-- **A login is readable inside its jail** too, in the jail's home. A hostile repository could take the ChatGPT
-  session of `codex`, which is the user's own account: there is no dedicated key, and no spend cap but a weekly
-  usage limit per app under ChatGPT's Settings -> Usage. Settings -> Security and login -> Login connections ends the
-  session. Logins of other contexts are in homes that are not mounted.
+- **A login is readable inside every jail of its context** too, in the context's database. A hostile repository could
+  take the ChatGPT session of `codex`, which is the user's own account: there is no dedicated key, and no spend cap
+  but a weekly usage limit per app under ChatGPT's Settings -> Usage. Settings -> Security and login -> Login
+  connections ends the session. Logins of other contexts are in databases that are not mounted.
+- **Sessions are shared across projects within a context**, in its database: a hostile repository can read and
+  change the transcripts of the context's other projects, and what they hold of their files, and replace the
+  context's login.
+- **A running jail keeps the OpenCode of its image.** After an upgrade of Crew that changes OpenCode, the first new
+  jail migrates the context's database while the older jails of the context run on it: restart them.
+- **Jails that create or migrate the database at the same moment race** (§10.13): the losers stop with "Standalone
+  server exited before reporting readiness". Start the jail again.
 - **`<project>` is mounted read-write.** Worktrees keep your checkout untouched in normal operation; a confused agent
   could still alter it. Push important work first. The record of a linked worktree you add while a jail runs is
   writable there, and `git worktree prune` in that jail would delete it.
@@ -417,8 +433,9 @@ session's: each context is tidied in a session of its own.
    for that repository. The harness, the context config, `.git/config`, `.git/hooks` and the record of each linked
    worktree outside the mounts are read-only. A second launch for a project whose jail runs is refused, with the name
    of the container.
-2. A `company` jail has no personal keys in its environment and cannot see personal memory, and vice versa. A line
-   added to `preferences.md` in one company jail is visible in another.
+2. A `company` jail has no personal keys in its environment and cannot see personal memory or the personal OpenCode
+   database, and vice versa. A line added to `preferences.md` in one company jail is visible in another, and so is a
+   login made in one.
 3. A simple question is answered by `lead` alone. A simple question that needs the web is answered through one fast
    worker.
 4. A research prompt without a named effort is answered by a fast worker and reviewed by a reviewer of another lab.
@@ -500,6 +517,19 @@ source and host spikes. A live run has not confirmed them yet: [PLAN.md](PLAN.md
     retry once the plan's usage is spent. The list comes from OpenCode's live catalog (models.opencode.ai), refreshed
     while it runs. The snapshot built into 2.4.3 and the plugin's fallback lack `gpt-6.3-astra`, so frontier d of
     `codex` fails on a first start before the catalog has loaded and after a failed refresh.
+13. **One database for several jails.** OpenCode 2.4.3 keeps logins (table `credential`) and sessions in one SQLite
+    database; a legacy `auth.json` is only imported once. `OPENCODE_DB` moves that whole database, and no variable
+    moves the logins alone; `XDG_DATA_HOME` would also move the snapshots, which hold a project's files. OpenCode does
+    not create the database's directory, and its server does not start without it. `opencode session list` and
+    `--continue` take the sessions of the project OpenCode starts in: a directory, or a repository by its first
+    commit, so two checkouts of one repository, and the run worktrees, list each other's sessions. The database runs
+    in WAL mode with a busy timeout of 5 s. Processes with different homes wrote one database at the same time, one of
+    them running a background subagent while others started, and it stayed intact. Processes that create a database at
+    the same moment race: the losers exit with "Standalone server exited before reporting readiness" and start on a
+    second try; a migration after an upgrade is expected to race the same way. The probes ran as processes on a Linux
+    host, not in containers. Jails on a Linux Docker host share its kernel, so SQLite's locks and the shared memory of
+    the `-shm` file are expected to work through bind mounts as between those processes (an inference). Docker Desktop
+    keeps the database on a file share of its VM, which was not probed.
 
 ## 11. Sources
 

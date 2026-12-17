@@ -92,7 +92,7 @@ def test_the_first_run_can_bind_codex_and_names_its_empty_key_file(host):
     assert host.home.binding(host.slug).read_text() == "codex\n"
     assert f"install -m 600 /dev/null {host.home.key_file('codex')}" in result.stderr
     assert "the file may stay empty" in result.stderr
-    assert "opencode auth login" in result.stderr
+    assert "made once for the context" in result.stderr
     assert "It must define" not in result.stderr
     assert host.docker.calls() == []
 

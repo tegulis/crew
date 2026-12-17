@@ -202,10 +202,9 @@ def key_file(home: Home, context: str) -> Path:
         else:
             defines = "No provider of this context declares a key variable, so the file may stay empty. "
             login = (
-                "\n\nA provider without a key variable takes a login, made once in each jail of the context and kept "
-                "in its home: run `opencode auth login` in `crew --shell <project>`, and in "
-                f"`crew --shell --maintain --context {context}` for the maintain session. The jail publishes no port: "
-                "when the browser lands on an address that does not load, paste that address at the prompt."
+                "\n\nA provider without a key variable takes a login, made once for the context and kept in its "
+                "database. The jail publishes no port: when the browser lands on an address that does not load, "
+                "paste that address at the prompt."
             )
         raise CrewError(
             f'The context "{context}" has no key file. Create it with mode 600:\n\n'

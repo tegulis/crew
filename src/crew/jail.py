@@ -12,6 +12,9 @@ JAIL_HOME = "/home/crew"
 HARNESS = f"{JAIL_HOME}/.config/opencode"
 MEMORY = f"{JAIL_HOME}/.crew"
 SYSTEM_CONFIG = "/etc/opencode"
+DATABASE = "/var/lib/opencode"
+"""Where a jail sees the directory of its context's OpenCode database. Outside the home, Docker creates the mount
+point in the container, not in a home on the host."""
 MAINTAIN = "maintain"
 
 OPENCODE = ["opencode", "--standalone"]
@@ -127,6 +130,7 @@ def project_jail(home: Home, project: Path, context: str, key_file: Path) -> Jai
     worktrees.mkdir(parents=True, exist_ok=True)
     _prepare_jail_home(home.jail_home(context, name))
     _prepare_memory(home.memory(context))
+    _prepare_database(home, context)
     _link_system_config(home, context)
     mounts += [
         Mount(worktrees, str(worktrees)),
@@ -134,6 +138,7 @@ def project_jail(home: Home, project: Path, context: str, key_file: Path) -> Jai
         Mount(home.harness, HARNESS, readonly=True),
         Mount(home.system(context), SYSTEM_CONFIG, readonly=True),
         Mount(home.memory(context), MEMORY),
+        Mount(home.database(context), DATABASE),
     ]
     env = {
         "CREW_CONTEXT": context,
@@ -161,12 +166,14 @@ def maintain_jail(home: Home, context: str, key_file: Path) -> Jail:
     _prepare_jail_home(jail_home)
     (jail_home / Path(memory).relative_to(JAIL_HOME)).mkdir(exist_ok=True)
     _prepare_memory(home.memory(context))
+    _prepare_database(home, context)
     _link_system_config(home, context)
     mounts = [
         Mount(jail_home, JAIL_HOME),
         Mount(home.harness, HARNESS),
         Mount(home.system(context), SYSTEM_CONFIG, readonly=True),
         Mount(home.memory(context), memory),
+        Mount(home.database(context), DATABASE),
     ]
     env = {"CREW_CONTEXT": context, "CREW_AGENT": MAINTAIN, **_opencode_env(), **_tokensave_env()}
     labels = {"crew.managed": "true", "crew.context": context, "crew.mode": MAINTAIN}
@@ -255,11 +262,16 @@ def git_env(project: Path) -> dict[str, str]:
 
 
 def _opencode_env() -> dict[str, str]:
-    """OpenCode offers no model but those of the context, and reads no configuration from a project.
+    """OpenCode offers no model but those of the context, reads no configuration from a project, and keeps its
+    database in the context's directory.
 
     A repository's `opencode.json` or `.opencode/` would otherwise replace agents, permissions and provider URLs.
     """
-    return {"OPENCODE_DISABLE_FREE_MODELS": "1", "OPENCODE_DISABLE_PROJECT_CONFIG": "1"}
+    return {
+        "OPENCODE_DISABLE_FREE_MODELS": "1",
+        "OPENCODE_DISABLE_PROJECT_CONFIG": "1",
+        "OPENCODE_DB": f"{DATABASE}/opencode.db",
+    }
 
 
 def _tokensave_env() -> dict[str, str]:
@@ -274,6 +286,14 @@ def _prepare_jail_home(jail_home: Path) -> None:
     """Creates the home and the mount points inside it. Docker would create missing ones as root."""
     for target in (HARNESS, MEMORY, f"{JAIL_HOME}/.config/tokensave", f"{JAIL_HOME}/.local/state/tokensave"):
         (jail_home / Path(target).relative_to(JAIL_HOME)).mkdir(parents=True, exist_ok=True)
+
+
+def _prepare_database(home: Home, context: str) -> None:
+    """Creates the directory of the context's database, readable by the user alone: it holds the logins.
+
+    OpenCode creates the database, but not its directory: without one its server does not start.
+    """
+    home.database(context).mkdir(mode=0o700, parents=True, exist_ok=True)
 
 
 def _prepare_memory(memory: Path) -> None:

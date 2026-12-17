@@ -71,11 +71,11 @@ decision log below says why `gpt-5.6-luna` does not replace one of them.
 
 ### 2026-12-17: the `codex` context rides a ChatGPT Pro subscription through the `openai` provider
 
-Crew ships a third context for a personal ChatGPT Pro (Codex) subscription. OpenCode v2 signs in with ChatGPT
-through its connect flow (`/connect` -> OpenAI) and charges the run to the plan, so models report no per-token cost
-(https://opencode.ai/docs/providers, read 2026-12-17). The credential is a login in the jail's home, not a key
-(SPEC §3 "Login providers"). The OpenCode the image pins, 2.4.3 (`src/crew/image/Dockerfile`), offers "Sign in with
-ChatGPT" on the `openai` provider, beside two methods it labels legacy (its binary, read 2026-12-17).
+Crew ships a third context for a personal ChatGPT Pro (Codex) subscription. OpenCode v2 signs in with ChatGPT through
+its connect flow (`/connect` -> OpenAI) and charges the run to the plan, so models report no per-token cost
+(https://opencode.ai/docs/providers, read 2026-12-17). The credential is a login in the context's OpenCode database,
+not a key (SPEC §3 "Login providers"). The OpenCode the image pins, 2.4.3 (`src/crew/image/Dockerfile`), offers "Sign
+in with ChatGPT" on the `openai` provider, beside two methods it labels legacy (its binary, read 2026-12-17).
 
 Prices are per million input/output tokens from https://models.dev/api.json, read 2026-12-17. The "blended" column
 is my own arithmetic, 500K input plus 100K output at the listed prices, used to rank seats against the bars; a
