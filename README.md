@@ -24,15 +24,19 @@ crew --maintain                       # write a context, try a prompt change, ti
 
 The first run copies the harness to `~/.crew/shared/opencode/`, binds the project to a context and stops with
 instructions for the key file. It asks for the context only when several exist. The package ships `default`, whose key
-file is `~/.crew/keys/default.env` with `OPENROUTER_API_KEY`, and `lyceum`, whose key file is
-`~/.crew/keys/lyceum.env` with `LYCEUM_API_KEY`. The next run builds the image, once per version of Crew, and starts
-the jail.
+file is `~/.crew/keys/default.env` with `OPENROUTER_API_KEY`, `lyceum`, whose key file is `~/.crew/keys/lyceum.env`
+with `LYCEUM_API_KEY`, and `codex`, whose key file `~/.crew/keys/codex.env` is empty. The next run builds the image,
+once per version of Crew, and starts the jail.
 
 `default` sends requests only to OpenRouter's zero-data-retention endpoints, the cheapest first, and none to Google
 Vertex or OpenAI, which have Safety Retention endpoints: those may keep prompts to prevent abuse. Set "ZDR only" in
 the account's privacy settings too, which excludes them at any provider. `lyceum` sends nothing for retention: under
 Lyceum's terms for commercial customers, inputs and outputs of inference are not stored beyond what is technically
-necessary. [SPEC.md](SPEC.md) §3 says what is retained all the same.
+necessary. `codex` runs a ChatGPT Pro subscription through OpenCode's `openai` provider, and usage counts against the
+plan. Its credential is a Sign in with ChatGPT login, made once in each project's jail and in the maintain jail of
+`codex`, and no jail of another context can read it. There is no ZDR on this route, and a personal plan trains by
+default until the account's data controls opt out. Do not use it for work that must not train a model.
+[SPEC.md](SPEC.md) §3 says what is retained all the same, and how to sign in.
 
 A project is the top of a checkout with a `.git` directory, or a directory in no repository. `crew` refuses a
 subdirectory, a linked worktree, a bare repository, `/`, a directory that holds your home or Crew's state, and one
@@ -45,9 +49,11 @@ OpenCode takes no configuration from a repository, so its `opencode.json` and `.
 Its root `AGENTS.md` is loaded.
 
 The package owns the harness: a launch after an upgrade replaces the copy in `~/.crew/shared/opencode/`, edits
-included. A context of your own is a copy of `contexts/default.jsonc` or `contexts/lyceum.jsonc` under another name and
-stays, also when a later version ships a context of that name (SPEC.md §4); it holds the providers, the provider
-policy, a default model and a model per agent, with its reasoning level.
+included. A context of your own starts as a copy of a shipped one (`contexts/default.jsonc`,
+`contexts/lyceum.jsonc` or `contexts/codex.jsonc`) under another name and stays, also when a later version ships a
+context of that name (SPEC.md §4); it holds the providers, the provider policy, a default model and a model per agent,
+with its reasoning level. A provider may leave out `env` and take a login, as `codex` does: the key file is still
+required, and the login is kept in the jail's home (SPEC.md §3).
 
 `CREW_HOME` puts all state somewhere else than `~/.crew`, so two versions of Crew can run side by side.
 

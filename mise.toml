@@ -26,6 +26,7 @@ for path in [
     "src/crew/harness/opencode.jsonc",
     "src/crew/harness/contexts/default.jsonc",
     "src/crew/harness/contexts/lyceum.jsonc",
+    "src/crew/harness/contexts/codex.jsonc",
 ]:
     jsonc.loads(Path(path).read_text())
 PYTHON

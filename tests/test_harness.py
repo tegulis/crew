@@ -20,7 +20,7 @@ SEATS = [(role, tier, letter) for role, tier, letter in product(ROLES, TIERS, SE
 
 SUBAGENTS = {f"{role}-{tier}-{letter}" for role, tier, letter in SEATS}
 
-SHIPPED = ("default", "lyceum")
+SHIPPED = ("codex", "default", "lyceum")
 """The contexts the package ships."""
 
 
@@ -61,7 +61,7 @@ def test_the_first_sync_copies_the_harness_with_its_stamp(tmp_path):
     assert harness.sync(home) == f"Copied the default harness to {home.harness}."
     for name in ("AGENTS.md", "opencode.jsonc", "cli.json", "agents/lead.md", "agents/maintain.md",
                  "prompts/worker.md", "prompts/reviewer.md", "prompts/judge.md", "contexts/default.jsonc",
-                 "contexts/lyceum.jsonc", "skills/tidy-memory/SKILL.md", "scripts/cost.py"):
+                 "contexts/lyceum.jsonc", "contexts/codex.jsonc", "skills/tidy-memory/SKILL.md", "scripts/cost.py"):
         assert (home.harness / name).is_file(), name
     assert (home.harness / "skills").is_dir()
     assert not (home.harness / "__init__.py").exists()
@@ -105,8 +105,8 @@ def test_a_harness_without_a_stamp_is_replaced(seeded):
     assert not (seeded.harness / "agents" / "judge.md").exists()
 
 
-def test_the_package_ships_the_default_and_the_lyceum_context(seeded):
-    assert contexts.names(seeded) == ["default", "lyceum"]
+def test_the_package_ships_the_default_the_lyceum_and_the_codex_context(seeded):
+    assert contexts.names(seeded) == ["codex", "default", "lyceum"]
 
 
 def test_the_contexts_the_package_does_not_ship_stay(seeded):
@@ -120,7 +120,7 @@ def test_the_contexts_the_package_does_not_ship_stay(seeded):
     assert message.endswith("Kept your contexts: company.")
     assert company.read_text() == '{ "model": "lyceum/z-ai/glm-5.3" }'
     assert not (seeded.harness / "contexts" / "notes.md").exists()
-    assert contexts.names(seeded) == ["company", "default", "lyceum"]
+    assert contexts.names(seeded) == ["codex", "company", "default", "lyceum"]
 
 
 def test_the_directory_of_the_harness_stays_the_one_running_jails_mounted(seeded):
@@ -213,9 +213,10 @@ def test_the_shipped_configs_pass_the_launchers_validation(seeded):
         contexts.require_models(seeded, name)
 
 
-def test_every_shipped_context_expects_a_key(seeded):
-    for name in contexts.names(seeded):
-        assert contexts.expected_keys(seeded, name), name
+def test_key_variables_come_from_the_providers_that_declare_them(seeded):
+    assert contexts.expected_keys(seeded, "default") == ["OPENROUTER_API_KEY"]
+    assert contexts.expected_keys(seeded, "lyceum") == ["LYCEUM_API_KEY"]
+    assert contexts.expected_keys(seeded, "codex") == []
 
 
 def test_every_tokensave_tool_is_denied_and_read_tools_are_allowed_by_name():
@@ -298,6 +299,12 @@ def test_the_default_context_routes_to_the_cheapest_endpoint_that_keeps_no_data(
 
 def test_the_lyceum_context_sends_no_retention_field_its_api_does_not_have():
     assert "body" not in context("lyceum")["providers"]["lyceum"]
+
+
+def test_the_codex_context_has_no_key_variable_and_no_retention_field():
+    config = context("codex")
+    assert config["providers"] == {"openai": {}}
+    assert "body" not in config["providers"]["openai"]
 
 
 @pytest.mark.parametrize("name", SHIPPED)
@@ -387,6 +394,32 @@ def test_reasoning_rises_with_the_tier_and_a_review_reasons_at_least_as_much_as_
 def test_the_lyceum_context_names_no_variant():
     config = context("lyceum")
     assert all("#" not in agent["model"] for agent in config["agents"].values())
+
+
+def test_every_agent_of_codex_but_title_names_a_graded_variant():
+    agents = context("codex")["agents"]
+    assert variant(agents.pop("title")["model"]) == ""
+    for name, agent in agents.items():
+        assert variant(agent["model"]) in LEVELS, name
+
+
+def test_codex_reasoning_rises_with_the_tier_and_a_review_reasons_at_least_as_much_as_the_work():
+    agents = context("codex")["agents"]
+
+    def level(role, tier, letter):
+        return variant(agents[f"{role}-{tier}-{letter}"]["model"])
+
+    assert variant(agents["lead"]["model"]) == variant(agents["maintain"]["model"]) == "high"
+    for letter in SEAT_LETTERS:
+        for role in ROLES:
+            graded = [LEVELS.index(level(role, tier, letter)) for tier in TIERS if (role, tier, letter) in SEATS]
+            assert graded == sorted(graded), (role, letter)
+        for tier in TIERS:
+            for role in ("reviewer", "judge"):
+                if (role, tier, letter) in SEATS:
+                    assert LEVELS.index(level(role, tier, letter)) >= LEVELS.index(level("worker", tier, letter))
+    assert {level(role, "fast", letter) for role, tier, letter in SEATS if tier == "fast"} == {"low"}
+    assert {level(role, "frontier", letter) for role, tier, letter in SEATS if tier == "frontier"} == {"high"}
 
 
 RECORD = Path(__file__).parent.parent / "MODELS.md"
@@ -506,7 +539,7 @@ def test_the_harness_ships_the_tidy_memory_skill():
 
 def test_a_context_of_the_users_keeps_its_name_when_a_new_version_ships_one_of_that_name(seeded):
     (seeded.harness / "contexts" / "lyceum.jsonc").write_text('{ "model": "lyceum/z-ai/glm-5.3" }')
-    (seeded.harness / ".contexts").write_text("default\n")
+    (seeded.harness / ".contexts").write_text("codex\ndefault\n")
     (seeded.harness / ".stamp").write_text("0.4.2 0123456789abcdef\n")
 
     message = harness.sync(seeded)
@@ -518,7 +551,7 @@ def test_a_context_of_the_users_keeps_its_name_when_a_new_version_ships_one_of_t
     )
     assert (seeded.harness / "contexts" / "lyceum.jsonc").read_text() == '{ "model": "lyceum/z-ai/glm-5.3" }'
     assert aside.read_text() == read("contexts/lyceum.jsonc")
-    assert contexts.names(seeded) == ["default", "lyceum"]
+    assert contexts.names(seeded) == ["codex", "default", "lyceum"]
 
     (seeded.harness / ".stamp").write_text("0.4.3 0123456789abcdef\n")
     assert "ships a context lyceum too" in harness.sync(seeded)
@@ -527,7 +560,7 @@ def test_a_context_of_the_users_keeps_its_name_when_a_new_version_ships_one_of_t
 
 def test_a_shipped_context_arrives_once_the_users_of_that_name_is_gone(seeded):
     (seeded.harness / "contexts" / "lyceum.jsonc").write_text('{ "model": "lyceum/z-ai/glm-5.3" }')
-    (seeded.harness / ".contexts").write_text("default\n")
+    (seeded.harness / ".contexts").write_text("codex\ndefault\n")
     (seeded.harness / ".stamp").write_text("0.4.2 0123456789abcdef\n")
     harness.sync(seeded)
     (seeded.harness / "contexts" / "lyceum.jsonc").unlink()
@@ -536,7 +569,7 @@ def test_a_shipped_context_arrives_once_the_users_of_that_name_is_gone(seeded):
     assert harness.sync(seeded).endswith(f"by the one of Crew {__version__}.")
     assert (seeded.harness / "contexts" / "lyceum.jsonc").read_text() == read("contexts/lyceum.jsonc")
     assert not (seeded.harness / "contexts" / "lyceum.jsonc.shipped").exists()
-    assert (seeded.harness / ".contexts").read_text() == "default\nlyceum\n"
+    assert (seeded.harness / ".contexts").read_text() == "codex\ndefault\nlyceum\n"
 
 
 def test_a_copy_without_the_list_of_its_contexts_counts_default_and_lyceum_as_the_packages(seeded):

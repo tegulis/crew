@@ -44,7 +44,92 @@ A lineup names each seat's model; the reasoning variant of each role is in the c
 | frontier z | `lyceum/z-ai/glm-5.3` |
 | frontier m | `lyceum/moonshotai/kimi-k3.1-pro` |
 
+### `codex`
+
+| Seat | Model |
+|---|---|
+| lead | `openai/gpt-6.2-sol` |
+| maintain | `openai/gpt-6.2-sol` |
+| title | `openai/gpt-6-luna` |
+| fast d | `openai/gpt-6-luna` |
+| fast z | `openai/gpt-6.1-terra` |
+| fast m | `openai/gpt-6-sol` |
+| standard d | `openai/gpt-6.2-sol` |
+| standard z | `openai/gpt-6.1-sol` |
+| standard m | `openai/gpt-6.1-terra` |
+| frontier d | `openai/gpt-6.3-astra` |
+| frontier z | `openai/gpt-6.2-astra` |
+| frontier m | `openai/gpt-6-astra` |
+
+The reasoning variants are in the context, not here (SPEC §5): fast `low`, standard worker `medium` and reviewer and
+judge `high`, frontier `high`, `lead` and `maintain` `high`, and `title` none. Every seat is OpenAI's, since this
+context runs a ChatGPT Pro subscription through the `openai` provider; a reviewer shares its worker's lab, and the
+report says so (SPEC §5). `gpt-6.1-terra` holds fast z and standard m, the cheapest model that fits both bars; the
+decision log below says why `gpt-5.6-luna` does not replace one of them.
+
 ## Decision log
+
+### 2026-12-17: the `codex` context rides a ChatGPT Pro subscription through the `openai` provider
+
+Crew ships a third context for a personal ChatGPT Pro (Codex) subscription. OpenCode v2 signs in with ChatGPT
+through its connect flow (`/connect` -> OpenAI) and charges the run to the plan, so models report no per-token cost
+(https://opencode.ai/docs/providers, read 2026-12-17). The credential is a login in the jail's home, not a key
+(SPEC §3 "Login providers"). The OpenCode the image pins, 2.4.3 (`src/crew/image/Dockerfile`), offers "Sign in with
+ChatGPT" on the `openai` provider, beside two methods it labels legacy (its binary, read 2026-12-17).
+
+Prices are per million input/output tokens from https://models.dev/api.json, read 2026-12-17. The "blended" column
+is my own arithmetic, 500K input plus 100K output at the listed prices, used to rank seats against the bars; a
+session on this route pays no per-token price. Above 272K the catalog lists higher prices (input doubled, output 1.5
+times). OpenCode caps Astra and models before GPT-6.1 at 272,000 tokens, and the other GPT-6.1-and-newer models
+(Terra, 6.1 Sol, 6.2 Sol) at 500,000 (https://opencode.ai/docs/providers and the per-model Codex windows at
+https://developers.openai.com/codex/models, read 2026-12-17).
+
+| Model | In | Out | Blended | Window |
+|---|---|---|---|---|
+| `openai/gpt-6-luna` | 0.10 | 0.50 | 0.10 | 272K |
+| `openai/gpt-6.1-terra` | 1 | 5 | 1.00 | 500K |
+| `openai/gpt-6-sol` | 2 | 10 | 2.00 | 272K |
+| `openai/gpt-6.1-sol` | 2 | 10 | 2.00 | 500K |
+| `openai/gpt-6.2-sol` | 2 | 10 | 2.00 | 500K |
+| `openai/gpt-6.2-astra` | 8 | 40 | 8.00 | 272K |
+| `openai/gpt-6.3-astra` | 8 | 40 | 8.00 | 272K |
+| `openai/gpt-6-astra` | 10 | 50 | 10.00 | 272K |
+
+Seats: fast takes the focused, high-volume Luna and the older, cheaper Terra and Sol; standard takes the mid-line
+GPT-6.2 Sol, GPT-6.1 Sol and Terra; frontier takes the three Astra flagships. No flagship on this provider has the 1M window
+the frontier bar asks for: every Astra caps at 272K, and the context says so. `title` takes Luna, the cheapest
+input price. `lead` and `maintain` take the strongest standard model, GPT-6.2 Sol. Terra holds fast z and standard m.
+Both sign-in lists of OpenCode's catalog also offer `gpt-5.6-luna`, a ninth model that would give fast z a model of
+its own (https://models.opencode.ai/experimental/v2.0/api.json?include=openai-codex,openai-chatgpt, read 2026-12-17).
+The seats keep Terra: OpenAI took GPT-5.6 Sol and Terra out of Codex's picker on 2026-12-02 and lists no GPT-5.6
+model among its current ones (https://learn.chatgpt.com/docs/models, read 2026-12-17), so a seat on 5.6 Luna is
+likely to break soon. All seats are one lab, so distinct models stand in for distinct labs as the cross-check
+(SPEC §5).
+
+`gpt-6-sol` holds only the fast m seat. It is not among the current models listed at
+https://developers.openai.com/codex/models, which names it instead as the ChatGPT-sign-in replacement for the retired
+`gpt-5.4`; providers.dev tracks `openai-codex/gpt-6-sol` as a ChatGPT-plan subscription model
+(https://providers.dev/entries/openai-codex/gpt-6-sol), and models.dev lists `openai/gpt-6-sol` under OpenAI
+(https://models.dev/models/openai/gpt-6-sol). OpenAI calls it a legacy model and notes that availability depends on
+plan and client. These sources support a Pro sign-in serving it, so the seat stays; all three read 2026-12-17.
+
+Reasoning: every model offers `low`, `medium`, `high`, `xhigh` and `max`, and Terra, Luna and GPT-6 Sol also offer
+`none` (https://models.dev/api.json, read 2026-12-17). OpenCode's catalog lists `none` on the `openai-chatgpt` list
+only. No model lists `ultra`. Levels follow SPEC §5: fast `low`, standard worker `medium` and reviewer and judge
+`high`, frontier `high`, `lead` and `maintain` `high`; `title` names none. No seat takes `xhigh` or `max`, which
+reason far into the output budget. The tiers follow the model descriptions at
+https://developers.openai.com/codex/models, read 2026-12-17.
+
+The plan is a Pro tier: Pro 100, Pro 200 and Pro 500 cost 100, 200 and 500 USD a month and share a weekly allowance
+with no five-hour limit (https://help.openai.com/en/articles/9793128-about-chatgpt-pro-tiers, read 2026-12-17).
+Retention is the difference from `default` and `lyceum`. ZDR is an API and qualifying-organization setting, not one
+a personal-plan login can take (https://openai.com/business-data and
+https://developers.openai.com/api/docs/guides/your-data, read 2026-12-17). Personal Free, Plus and Pro accounts share
+content for training by default; the opt-out is Settings -> Data controls -> "Improve the model for everyone", or
+the Privacy Portal, and Codex on a personal account follows that preference
+(https://help.openai.com/en/articles/5722486 and
+https://help.openai.com/en/articles/7730893-data-controls-in-chatgpt, read 2026-12-17). No request field sets it, so
+the context sends no `body`. Do not put work that must not train a model on this context.
 
 ### 2026-12-09: every agent of `default` names a reasoning level
 

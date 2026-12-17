@@ -1,0 +1,89 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+
+  // Context `codex`: your own ChatGPT Pro (Codex) subscription through OpenCode's `openai` provider, signed in
+  // with ChatGPT. The package owns this file and replaces it with each version. A context of your own is a copy
+  // under another name: it stays.
+  // Key file: ~/.crew/keys/codex.env, empty and mode 600 (`install -m 600 /dev/null ~/.crew/keys/codex.env`). The
+  // provider takes no API key, so there is no `env`. The credential is a Sign in with ChatGPT login, made once in
+  // each project's jail and in the maintain jail of this context; SPEC.md §3 "Login providers" gives the steps.
+  // Usage counts against your plan, so a session reports no cost (SPEC.md §6).
+  // Retention: this is a personal-plan login, not the API. There is no ZDR setting on this route and no request
+  // field for it, so the provider has no `body`. A personal plan trains on content by default; the only opt-out is
+  // the account's data controls (Settings -> Data controls -> "Improve the model for everyone", or the Privacy
+  // Portal). Do not use this context for work that must not train a model (SPEC.md §3).
+  "providers": {
+    "openai": {}
+  },
+
+  // This file ranks above the harness's config, which denies every provider. The jail reads no config of a
+  // repository.
+  "policies": [
+    { "action": "provider.use", "resource": "*", "effect": "deny" },
+    { "action": "provider.use", "resource": "openai", "effect": "allow" }
+  ],
+
+  // What a session uses before an agent's own model applies. The strongest standard model carries the flow.
+  "model": "openai/gpt-6.2-sol",
+
+  // One model per agent the harness declares, and nothing else: prompts and permissions are the harness's.
+  // The launcher refuses a context that leaves an agent out. `"disabled": true` takes one out on purpose.
+  // The tiers are bars and the letters are seats; the dated evidence of every seat, the log of every change,
+  // the incident flags and the bans live in MODELS.md. Within a tier the three letters hold three distinct
+  // models; the vendor behind a letter changes with the tier.
+  //
+  // All seats hold one lab's models: OpenAI's `openai` provider. A reviewer may share its worker's lab, and the
+  // report says so (SPEC.md §5). Each tier still holds three distinct models. `gpt-6.1-terra` holds fast z and
+  // standard m; `gpt-5.6-luna` would avoid that reuse, but OpenAI does not list it among its current models.
+  //
+  // `#<variant>` sets the reasoning level by the rule of SPEC.md §5; MODELS.md lists the levels each model offers
+  // and its default. The bar rises low (fast), medium (standard worker), high (standard reviewer and judge, and
+  // frontier). No seat takes a model's top level (`xhigh`, `max`), which reasons far into the output budget.
+  "agents": {
+    // `lead` and `maintain` are of the standard tier, which decides on quality for price; their token use is
+    // small, so the strongest standard model carries the flow. They reason `high`.
+    "lead":     { "model": "openai/gpt-6.2-sol#high" },
+    "maintain": { "model": "openai/gpt-6.2-sol#high" },
+
+    // OpenCode names sessions with this agent. `gpt-6-luna` has the cheapest input price of the pool, which a
+    // session-naming call is made of. It names no variant: OpenCode sets that request's reasoning itself.
+    "title":    { "model": "openai/gpt-6-luna" },
+
+    // Fast bar: the smaller and older models, closest to a flash class. d takes the focused, high-volume Luna,
+    // z the cheaper 6.1-era Terra, m the GPT-6 Sol. All reason `low`.
+    "worker-fast-d":         { "model": "openai/gpt-6-luna#low" },
+    "reviewer-fast-d":       { "model": "openai/gpt-6-luna#low" },
+    "judge-fast-d":          { "model": "openai/gpt-6-luna#low" },
+    "worker-fast-z":         { "model": "openai/gpt-6.1-terra#low" },
+    "reviewer-fast-z":       { "model": "openai/gpt-6.1-terra#low" },
+    "judge-fast-z":          { "model": "openai/gpt-6.1-terra#low" },
+    "worker-fast-m":         { "model": "openai/gpt-6-sol#low" },
+    "reviewer-fast-m":       { "model": "openai/gpt-6-sol#low" },
+    "judge-fast-m":          { "model": "openai/gpt-6-sol#low" },
+
+    // Standard bar: the mid line, standard and not flash, decided on quality for price. d takes the newest Sol,
+    // z the 6.1 Sol, m the cheaper 6.1 Terra, which also holds a fast seat. Workers reason `medium`, reviewers
+    // and judges `high`.
+    "worker-standard-d":     { "model": "openai/gpt-6.2-sol#medium" },
+    "reviewer-standard-d":   { "model": "openai/gpt-6.2-sol#high" },
+    "judge-standard-d":      { "model": "openai/gpt-6.2-sol#high" },
+    "worker-standard-z":     { "model": "openai/gpt-6.1-sol#medium" },
+    "reviewer-standard-z":   { "model": "openai/gpt-6.1-sol#high" },
+    "judge-standard-z":      { "model": "openai/gpt-6.1-sol#high" },
+    "worker-standard-m":     { "model": "openai/gpt-6.1-terra#medium" },
+    "reviewer-standard-m":   { "model": "openai/gpt-6.1-terra#high" },
+    "judge-standard-m":      { "model": "openai/gpt-6.1-terra#high" },
+
+    // Frontier bar: the flagships. None of them has the 1M context window the bar asks for: OpenCode caps every
+    // Astra, including 6.2 and 6.3, at 272K, the closest this provider offers, so the context says so. d takes the
+    // newest Astra, z the middle one, m the original. All reason `high`. The frontier tier has no judge.
+    // OpenCode 2.4.3 knows `gpt-6.3-astra` only from its live catalog: before the catalog has loaded, or after a
+    // failed refresh, the provider does not offer it and frontier d fails (SPEC.md §10.12).
+    "worker-frontier-d":     { "model": "openai/gpt-6.3-astra#high" },
+    "reviewer-frontier-d":   { "model": "openai/gpt-6.3-astra#high" },
+    "worker-frontier-z":     { "model": "openai/gpt-6.2-astra#high" },
+    "reviewer-frontier-z":   { "model": "openai/gpt-6.2-astra#high" },
+    "worker-frontier-m":     { "model": "openai/gpt-6-astra#high" },
+    "reviewer-frontier-m":   { "model": "openai/gpt-6-astra#high" }
+  }
+}

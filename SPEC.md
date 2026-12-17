@@ -56,13 +56,22 @@ JAIL (one per project; user `crew` with host uid)
 - **`CREW_HOME`** names another directory than `~/.crew`. Two versions of Crew that are compared need one each:
   sharing it, both run whichever harness was installed last.
 - **Context** = one key file + one model config + one memory directory + its jails' homes. A context exists when
-  `contexts/<context>.jsonc` exists. The package ships two, `default` (every model through OpenRouter) and `lyceum`
-  (Lyceum serverless inference); any other is yours. A provider whose key is not in the context's key file cannot be
-  used from that jail. A `provider.use` policy of the harness denies every provider and the context's allows its
-  own: when OpenCode drops a context it cannot read, as a running jail would with a file broken meanwhile, no
-  provider is left.
-- **Data retention.** Each shipped context sends what its provider lets a request set for zero data retention. A
-  context of yours carries its own. The query of a web search is outside it (below).
+  `contexts/<context>.jsonc` exists. The package ships three, `default` (every model through OpenRouter), `lyceum`
+  (Lyceum serverless inference) and `codex` (a ChatGPT Pro subscription through OpenCode's `openai` provider, signed
+  in with ChatGPT); any other is yours. A provider whose key is not in the context's key file, or whose login is not
+  in the jail's home, cannot be used from that jail. A `provider.use` policy of the harness denies every provider and
+  the context's allows its own: when OpenCode drops a context it cannot read, as a running jail would with a file
+  broken meanwhile, no provider is left.
+- **Login providers.** A provider that declares no `env` takes a login instead of a key, as `codex` does. The key
+  file is still required, mode 600, and may stay empty (`GH_TOKEN` is optional). OpenCode keeps the login in the
+  jail's home, which belongs to one context (below): each project's jail and the context's maintain jail need a login
+  of their own, and no jail of another context sees it. The launcher's stop for a missing key file gives the steps.
+  For `codex`: in `crew --shell <project>`, or `crew --shell --maintain --context codex`, run `opencode auth login`,
+  choose OpenAI and "Sign in with ChatGPT", open the link in a browser on the host and allow token sharing, which
+  OpenCode requires. The browser then lands on an address in the jail, which publishes no port: paste that address
+  at OpenCode's prompt (§10.12).
+- **Data retention.** Each shipped context sends what its provider lets a request set for zero data retention, or
+  nothing when it lets none. A context of yours carries its own. The query of a web search is outside it (below).
   - `default`. OpenRouter serves a model from many providers, some of which store prompts or train on them. The
     context merges a `provider` object into every request (`providers.openrouter.body`): `zdr: true` and
     `data_collection: "deny"` admit only endpoints of OpenRouter's zero-data-retention list that train on nothing,
@@ -80,6 +89,11 @@ JAIL (one per project; user `crew` with host uid)
     result, not stored beyond what is technically necessary and not used for training. Its legal page adds that
     prompt prefixes stay cached in GPU memory until newer requests replace them, and that usage records and system
     logs hold no prompt or response.
+  - `codex`. This is a personal-plan login (above), not the API, so no ZDR setting is available and no request
+    field sets one: the context sends no `body`. Usage counts against the plan, so sessions report no cost (§6).
+    Personal Free, Plus and Pro accounts share content for training by default; the opt-out is Settings -> Data
+    controls -> "Improve the model for everyone", or the Privacy Portal, which Codex on a personal account follows.
+    Do not use this context for work that must not train a model.
 - **The harness declares the agents, a context gives them models.** `opencode.jsonc` declares every subagent of §5
   with its prompt and permissions. A context config holds the providers, the policy, a default `model` and one model
   per agent: a context of yours stays valid when a prompt or a permission changes. The design relies on OpenCode
@@ -372,6 +386,10 @@ session's: each context is tidied in a session of its own.
 - **Provider keys are readable inside the jail**, like any secret in `<project>`. A hostile repository could
   exfiltrate the keys of its own context. Use dedicated keys with provider-side spend caps. Keys of other contexts
   are not mounted.
+- **A login is readable inside its jail** too, in the jail's home. A hostile repository could take the ChatGPT
+  session of `codex`, which is the user's own account: there is no dedicated key, and no spend cap but a weekly
+  usage limit per app under ChatGPT's Settings -> Usage. Settings -> Security and login -> Login connections ends the
+  session. Logins of other contexts are in homes that are not mounted.
 - **`<project>` is mounted read-write.** Worktrees keep your checkout untouched in normal operation; a confused agent
   could still alter it. Push important work first. The record of a linked worktree you add while a jail runs is
   writable there, and `git worktree prune` in that jail would delete it.
@@ -475,6 +493,13 @@ source and host spikes. A live run has not confirmed them yet: [PLAN.md](PLAN.md
     reports (OpenRouter always does), else the model's price in the catalog or the config, else 0. The shell tool sets
     `OPENCODE_SESSION_ID` to the session it runs in, and a read-only connection reads the database while OpenCode
     writes it. `scripts/cost.py` relies on these points. Whether Lyceum reports `usage.cost` is unknown.
+12. **Sign in with ChatGPT.** OpenCode 2.4.3 offers it under the provider `openai`, keeps the login in the home,
+    and refuses one that did not allow token sharing. The sign-in sends the browser to a port in the jail, and
+    OpenCode takes the address pasted instead. It offers only the models of the catalog's `openai-chatgpt` list, at
+    a cost of 0 and with windows of 272K (Astra and models before GPT-6.1) and 500K (the others), and it does not
+    retry once the plan's usage is spent. The list comes from OpenCode's live catalog (models.opencode.ai), refreshed
+    while it runs. The snapshot built into 2.4.3 and the plugin's fallback lack `gpt-6.3-astra`, so frontier d of
+    `codex` fails on a first start before the catalog has loaded and after a failed refresh.
 
 ## 11. Sources
 
@@ -499,6 +524,13 @@ source and host spikes. A live run has not confirmed them yet: [PLAN.md](PLAN.md
 - OpenRouter data collection: https://openrouter.ai/docs/guides/privacy/data-collection.md
 - OpenRouter input and output logging: https://openrouter.ai/docs/guides/features/input-output-logging.md
 - OpenRouter ZDR endpoints: https://openrouter.ai/api/v1/endpoints/zdr
+- OpenCode providers and Sign in with ChatGPT: https://opencode.ai/docs/providers/
+- OpenAI Codex models: https://developers.openai.com/codex/models
+- OpenAI ChatGPT Pro tiers: https://help.openai.com/en/articles/9793128-about-chatgpt-pro-tiers
+- OpenAI data controls in ChatGPT: https://help.openai.com/en/articles/7730893-data-controls-in-chatgpt
+- OpenAI using your ChatGPT plan in other apps: https://help.openai.com/en/articles/20001542-using-your-chatgpt-plan-in-other-apps-and-sites
+- OpenCode model catalog with the sign-in lists: https://models.opencode.ai/experimental/v2.0/api.json?include=openai-codex,openai-chatgpt
+- OpenAI business data and zero data retention: https://openai.com/business-data
 - TokenSave: https://github.com/aovestdipaperino/tokensave
 - TokenSave state outside the repository: https://github.com/aovestdipaperino/tokensave/blob/master/docs/guide/INDEXING.md
 - [R1] Gloaguen et al., "Evaluating AGENTS.md: Are Repository-Level Context Files Helpful for Coding Agents?", 2026: https://arxiv.org/abs/2602.11988

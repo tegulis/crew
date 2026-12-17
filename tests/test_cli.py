@@ -8,7 +8,7 @@ from crew import __version__, harness
 from crew.state import Home, slug
 
 KEYS = {"default": "OPENROUTER_API_KEY", "lyceum": "LYCEUM_API_KEY"}
-"""The variable a shipped context takes its key from."""
+"""The variable a shipped context takes its key from. `codex` declares none and keeps an empty key file."""
 
 
 class Host:
@@ -41,7 +41,7 @@ class Host:
     def add_keys(self, context: str = "default") -> None:
         path = self.home.key_file(context)
         path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
-        path.write_text(f"{KEYS.get(context, 'OPENROUTER_API_KEY')}=secret\n")
+        path.write_text("" if context == "codex" else f"{KEYS.get(context, 'OPENROUTER_API_KEY')}=secret\n")
         path.chmod(0o600)
 
     def add_context(self, context: str) -> None:
@@ -70,7 +70,7 @@ def test_the_first_run_seeds_the_harness_binds_the_chosen_context_and_stops_for_
     assert result.returncode == 1
     assert (host.home.harness / "agents" / "lead.md").is_file()
     assert "Copied the default harness" in result.stderr
-    assert f"Context of {host.project} (default, lyceum)" in result.stdout
+    assert f"Context of {host.project} (codex, default, lyceum)" in result.stdout
     assert host.home.binding(host.slug).read_text() == "default\n"
     assert f"install -m 600 /dev/null {host.home.key_file('default')}" in result.stderr
     assert "It must define OPENROUTER_API_KEY." in result.stderr
@@ -86,13 +86,24 @@ def test_the_first_run_can_bind_the_lyceum_context_and_names_its_key(host):
     assert host.docker.calls() == []
 
 
+def test_the_first_run_can_bind_codex_and_names_its_empty_key_file(host):
+    result = host.crew(host.project, answer="codex\n")
+    assert result.returncode == 1
+    assert host.home.binding(host.slug).read_text() == "codex\n"
+    assert f"install -m 600 /dev/null {host.home.key_file('codex')}" in result.stderr
+    assert "the file may stay empty" in result.stderr
+    assert "opencode auth login" in result.stderr
+    assert "It must define" not in result.stderr
+    assert host.docker.calls() == []
+
+
 def test_with_several_contexts_the_first_run_asks_and_stores_the_answer(host):
     host.crew(host.project)
     host.home.binding(host.slug).unlink()
     host.add_context("company")
     result = host.crew(host.project, answer="company\n")
     assert result.returncode == 0, result.stderr
-    assert f"Context of {host.project} (company, default, lyceum)" in result.stdout
+    assert f"Context of {host.project} (codex, company, default, lyceum)" in result.stdout
     assert host.home.binding(host.slug).read_text() == "company\n"
 
 
@@ -135,6 +146,17 @@ def test_a_project_bound_to_the_lyceum_context_starts_with_its_own_key_file(host
     assert option(run, "--env-file") == [str(host.home.key_file("lyceum"))]
     assert "CREW_CONTEXT=lyceum" in option(run, "--env")
     assert "crew.context=lyceum" in option(run, "--label")
+
+
+def test_a_project_bound_to_codex_starts_with_its_empty_key_file(host):
+    host.crew(host.project, answer="codex\n")
+    host.add_keys("codex")
+    result = host.crew(host.project)
+    assert result.returncode == 0, result.stderr
+    run = host.run_call()
+    assert option(run, "--env-file") == [str(host.home.key_file("codex"))]
+    assert "CREW_CONTEXT=codex" in option(run, "--env")
+    assert "crew.context=codex" in option(run, "--label")
 
 
 def test_the_jail_runs_with_the_user_and_the_labels_of_the_design(host):
@@ -289,7 +311,7 @@ def test_maintain_asks_for_the_context_and_mounts_no_project(host):
     host.add_keys()
     result = host.crew("--maintain", answer="default\n")
     assert result.returncode == 0, result.stderr
-    assert "Context of the maintain session (default, lyceum)" in result.stdout
+    assert "Context of the maintain session (codex, default, lyceum)" in result.stdout
     run = host.run_call()
     assert option(run, "--name") == ["crew-maintain"]
     assert option(run, "--workdir") == ["/home/crew/.crew"]

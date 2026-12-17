@@ -64,6 +64,20 @@ def test_a_missing_key_file_stops_with_the_file_and_the_variables(home):
         contexts.key_file(home, "default")
     assert str(home.key_file("default")) in error.value.message
     assert "It must define OPENROUTER_API_KEY." in error.value.message
+    assert "opencode auth login" not in error.value.message
+
+
+def test_a_context_whose_provider_needs_no_key_names_its_empty_key_file(home):
+    (home.harness / "contexts" / "codex.jsonc").write_text('{ "providers": { "openai": {} } }')
+    with pytest.raises(CrewError) as error:
+        contexts.key_file(home, "codex")
+    message = error.value.message
+    assert f"install -m 600 /dev/null {home.key_file('codex')}" in message
+    assert "the file may stay empty" in message
+    assert "It must define" not in message
+    assert "`opencode auth login` in `crew --shell <project>`" in message
+    assert "`crew --shell --maintain --context codex` for the maintain session" in message
+    assert "paste that address" in message
 
 
 def test_the_directory_of_the_key_files_is_there_for_the_instructions_to_work(home):

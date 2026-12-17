@@ -197,12 +197,21 @@ def key_file(home: Home, context: str) -> Path:
     except FileNotFoundError:
         path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
         keys = expected_keys(home, context)
-        defines = f"It must define {', '.join(keys)}. " if keys else ""
+        if keys:
+            defines, login = f"It must define {', '.join(keys)}. ", ""
+        else:
+            defines = "No provider of this context declares a key variable, so the file may stay empty. "
+            login = (
+                "\n\nA provider without a key variable takes a login, made once in each jail of the context and kept "
+                "in its home: run `opencode auth login` in `crew --shell <project>`, and in "
+                f"`crew --shell --maintain --context {context}` for the maintain session. The jail publishes no port: "
+                "when the browser lands on an address that does not load, paste that address at the prompt."
+            )
         raise CrewError(
             f'The context "{context}" has no key file. Create it with mode 600:\n\n'
             f"  install -m 600 /dev/null {path}\n\n"
             f"Write one NAME=value per line, the value without quotes. {defines}"
-            "GH_TOKEN is optional: gh reads from GitHub with it."
+            f"GH_TOKEN is optional: gh reads from GitHub with it.{login}"
         ) from None
     if not stat.S_ISREG(mode):
         raise CrewError(f"{path} is not a file. The key file of a context is a file with one NAME=value per line.")
