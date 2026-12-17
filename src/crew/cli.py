@@ -16,20 +16,25 @@ from crew.state import Home, slug
     "requested",
     metavar="NAME",
     help="Bind the project to this context, then start. With --maintain: the context whose keys and models run the "
-    "session.",
+    "session. With --login: the context the login is for.",
 )
 @click.option(
     "--maintain", is_flag=True, help="Start without a project, with the harness and the context's memory writable."
 )
 @click.option("--shell", is_flag=True, help="Start bash in the jail in place of OpenCode.")
+@click.option(
+    "--login", is_flag=True, help="Sign in to a provider that takes a login. Every jail of the context uses the login."
+)
 @click.version_option(__version__, prog_name="crew")
 @click.argument("directory", required=False, type=click.Path(exists=True, file_okay=False, path_type=Path))
-def main(requested: str | None, maintain: bool, shell: bool, directory: Path | None) -> None:
+def main(requested: str | None, maintain: bool, shell: bool, login: bool, directory: Path | None) -> None:
     """Start the jail of the project in DIRECTORY, by default the current directory, and OpenCode in it."""
     home = Home.default()
-    if maintain and directory is not None:
-        raise click.UsageError("--maintain mounts no project: it takes no directory.")
-    if not maintain:
+    if login and (maintain or shell):
+        raise click.UsageError("--login starts the login alone: it takes neither --maintain nor --shell.")
+    if (maintain or login) and directory is not None:
+        raise click.UsageError(f"--{'login' if login else 'maintain'} mounts no project: it takes no directory.")
+    if not (maintain or login):
         # A directory that cannot be a project stops the launch before anything is written.
         directory = (directory or Path.cwd()).resolve()
         project.require_mountable(home, directory)
@@ -38,8 +43,12 @@ def main(requested: str | None, maintain: bool, shell: bool, directory: Path | N
     if done:
         click.echo(done, err=True)
 
-    if maintain:
-        context = _maintain_context(home, requested)
+    if login:
+        context = _projectless_context(home, requested, "Context of the login")
+        cell = jail.login_jail(home, context)
+        occupied = f"A login for {context} already runs as the container {cell.name}."
+    elif maintain:
+        context = _projectless_context(home, requested, "Context of the maintain session")
         contexts.require_models(home, context)
         cell = jail.maintain_jail(home, context, contexts.key_file(home, context))
         occupied = f"A maintain session already runs as the container {cell.name}."
@@ -51,7 +60,7 @@ def main(requested: str | None, maintain: bool, shell: bool, directory: Path | N
 
     if docker.succeeds("container", "inspect", cell.name):
         raise CrewError(occupied)
-    command = jail.SHELL if shell else jail.OPENCODE
+    command = jail.SIGN_IN if login else jail.SHELL if shell else jail.OPENCODE
     limits = jail.Limits.of(*docker.capacity())
     docker.replace(*cell.run_arguments(image.ensure(), command, tty=sys.stdin.isatty(), limits=limits))
 
@@ -87,11 +96,11 @@ def _project_context(home: Home, project: Path, requested: str | None) -> str:
     return context
 
 
-def _maintain_context(home: Home, requested: str | None) -> str:
-    """The context of a maintain session: the requested one, the only one, or the answer to a question."""
+def _projectless_context(home: Home, requested: str | None, question: str) -> str:
+    """The context of a maintain session or a login: the requested one, the only one, or the answer to `question`."""
     if requested is not None:
         return contexts.require(home, requested)
-    return _choose(home, "Context of the maintain session")
+    return _choose(home, question)
 
 
 def _choose(home: Home, question: str) -> str:

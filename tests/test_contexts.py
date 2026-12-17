@@ -76,6 +76,7 @@ def test_a_context_whose_provider_needs_no_key_names_its_empty_key_file(home):
     assert "the file may stay empty" in message
     assert "It must define" not in message
     assert "made once for the context and kept in its database" in message
+    assert "run `crew --login --context codex`" in message
     assert "paste that address" in message
 
 

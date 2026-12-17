@@ -362,6 +362,7 @@ def test_every_jail_of_a_context_shares_its_database(home, project, tmp_path, gi
         database_mount(jail.project_jail(home, project, "codex", home.key_file("codex"))),
         database_mount(jail.project_jail(home, other, "codex", home.key_file("codex"))),
         database_mount(jail.maintain_jail(home, "codex", home.key_file("codex"))),
+        database_mount(jail.login_jail(home, "codex")),
     }
     assert shared == {home.database("codex")}
 
@@ -373,6 +374,7 @@ def test_no_jail_of_another_context_sees_the_database(home, project):
     for company in (
         jail.project_jail(home, project, "company", home.key_file("company")),
         jail.maintain_jail(home, "company", home.key_file("company")),
+        jail.login_jail(home, "company"),
     ):
         for mount in company.mounts:
             assert not personal.is_relative_to(mount.source), mount
@@ -391,3 +393,30 @@ def test_a_context_keeps_a_home_per_project_and_one_for_maintain(home, project, 
     ]
     assert len(set(homes)) == len(homes)
     assert sorted(path.name for path in (homes[3] / ".crew").iterdir()) == ["company"]
+
+
+def test_the_login_jail_mounts_the_config_and_the_database_and_no_home_and_no_keys(home):
+    jail_ = jail.login_jail(home, "codex")
+    assert jail_.name == "crew-login-codex"
+    assert jail_.key_file is None
+    assert [(str(mount.source), mount.target, mount.readonly) for mount in jail_.mounts] == [
+        (str(home.harness), "/home/crew/.config/opencode", True),
+        (str(home.system("codex")), "/etc/opencode", True),
+        (str(home.database("codex")), "/var/lib/opencode", False),
+    ]
+    assert jail_.env == {
+        "CREW_CONTEXT": "codex",
+        "OPENCODE_DISABLE_FREE_MODELS": "1",
+        "OPENCODE_DISABLE_PROJECT_CONFIG": "1",
+        "OPENCODE_DB": "/var/lib/opencode/opencode.db",
+    }
+    assert jail_.labels == {"crew.managed": "true", "crew.context": "codex", "crew.mode": "login"}
+    assert os.readlink(home.system("codex") / "opencode.jsonc") == "/home/crew/.config/opencode/contexts/codex.jsonc"
+    assert home.database("codex").is_dir()
+
+
+def test_a_jail_without_a_key_file_gets_no_env_file(home):
+    login = jail.login_jail(home, "codex")
+    arguments = login.run_arguments("crew:1.0.0", jail.SIGN_IN, tty=True, limits=Limits(1, 2**30))
+    assert "--env-file" not in arguments
+    assert arguments[-5:] == ["crew:1.0.0", "opencode", "auth", "login", "--standalone"]

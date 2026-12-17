@@ -92,7 +92,7 @@ def test_the_first_run_can_bind_codex_and_names_its_empty_key_file(host):
     assert host.home.binding(host.slug).read_text() == "codex\n"
     assert f"install -m 600 /dev/null {host.home.key_file('codex')}" in result.stderr
     assert "the file may stay empty" in result.stderr
-    assert "made once for the context" in result.stderr
+    assert "crew --login --context codex" in result.stderr
     assert "It must define" not in result.stderr
     assert host.docker.calls() == []
 
@@ -476,3 +476,70 @@ def test_crew_home_keeps_two_installations_apart(host, tmp_path):
     result = host.crew(host.project)
     assert f"Copied the default harness to {tmp_path / 'other' / 'shared' / 'opencode'}." in result.stderr
     assert not host.home.root.exists()
+
+
+LOGIN = ["opencode", "auth", "login", "--standalone"]
+
+
+def test_login_signs_in_with_a_private_opencode_server_in_a_jail_of_the_context(host):
+    result = host.crew("--login", "--context", "codex")
+    assert result.returncode == 0, result.stderr
+    run = host.run_call()
+    assert run[-5:] == [f"crew:{__version__}", *LOGIN]
+    assert option(run, "--name") == ["crew-login-codex"]
+    assert option(run, "--workdir") == ["/home/crew"]
+    assert option(run, "--env-file") == []
+    assert option(run, "--cap-drop") == ["ALL"]
+    assert "crew.mode=login" in option(run, "--label")
+    assert "crew.context=codex" in option(run, "--label")
+    env = option(run, "--env")
+    assert "CREW_CONTEXT=codex" in env
+    assert "OPENCODE_DB=/var/lib/opencode/opencode.db" in env
+    assert option(run, "--mount") == [
+        f"type=bind,source={host.home.harness},target=/home/crew/.config/opencode,readonly",
+        f"type=bind,source={host.home.system('codex')},target=/etc/opencode,readonly",
+        f"type=bind,source={host.home.database('codex')},target=/var/lib/opencode",
+    ]
+
+
+def test_the_login_lands_in_the_database_of_the_contexts_jails(host):
+    host.crew(host.project, answer="codex\n")
+    host.add_keys("codex")
+    assert host.crew("--login", "--context", "codex").returncode == 0
+    assert host.crew(host.project).returncode == 0
+    assert host.crew("--maintain", "--context", "codex").returncode == 0
+    host.add_keys("default")
+    assert host.crew("--maintain", "--context", "default").returncode == 0
+    database = f"type=bind,source={host.home.database('codex')},target=/var/lib/opencode"
+    *codex, default = [call for call in host.docker.calls() if call[0] == "run"]
+    assert [option(run, "--name")[0] for run in codex] == ["crew-login-codex", f"crew-{host.slug}", "crew-maintain"]
+    assert all(database in option(run, "--mount") for run in codex)
+    assert database not in option(default, "--mount")
+
+
+def test_login_asks_for_the_context_when_there_are_several(host):
+    result = host.crew("--login", answer="lyceum\n")
+    assert result.returncode == 0, result.stderr
+    assert "Context of the login (codex, default, lyceum)" in result.stdout
+    assert option(host.run_call(), "--name") == ["crew-login-lyceum"]
+
+
+def test_a_second_login_for_a_context_is_refused(host):
+    host.docker.exit("container inspect", 0)
+    result = host.crew("--login", "--context", "codex")
+    assert result.returncode == 1
+    assert "A login for codex already runs as the container crew-login-codex." in result.stderr
+
+
+@pytest.mark.parametrize("extra", [["--maintain"], ["--shell"]])
+def test_login_takes_neither_maintain_nor_shell(host, extra):
+    result = host.crew("--login", *extra, "--context", "codex")
+    assert result.returncode == 2
+    assert "--login starts the login alone" in result.stderr
+    assert host.docker.calls() == []
+
+
+def test_login_takes_no_directory(host):
+    result = host.crew("--login", host.project)
+    assert result.returncode == 2
+    assert "--login mounts no project" in result.stderr

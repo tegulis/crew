@@ -67,11 +67,11 @@ JAIL (one per project; user `crew` with host uid)
 - **Login providers.** A provider that declares no `env` takes a login instead of a key, as `codex` does. The key
   file is still required, mode 600, and may stay empty (`GH_TOKEN` is optional). OpenCode keeps the login in the
   context's database (below): one login serves every jail of the context, and no jail of another context sees it.
-  The launcher's stop for a missing key file gives the steps.
-  For `codex`: in `crew --shell <project>`, or `crew --shell --maintain --context codex`, run `opencode auth login`,
-  choose OpenAI and "Sign in with ChatGPT", open the link in a browser on the host and allow token sharing, which
-  OpenCode requires. The browser then lands on an address in the jail, which publishes no port: paste that address
-  at OpenCode's prompt (§10.12).
+  `crew --login --context <name>` makes it: a jail of the context runs `opencode auth login --standalone` (§10.2)
+  with the harness, the context's config and its database, and no project, memory, home or key file. The launcher's
+  stop for a missing key file names the command. For `codex`, choose OpenAI and "Sign in with ChatGPT", open the link
+  in a browser on the host and allow token sharing, which OpenCode requires. The browser then lands on an address in
+  the jail, which publishes no port: paste that address at OpenCode's prompt (§10.12).
 - **Data retention.** Each shipped context sends what its provider lets a request set for zero data retention, or
   nothing when it lets none. A context of yours carries its own. The query of a web search is outside it (below).
   - `default`. OpenRouter serves a model from many providers, some of which store prompts or train on them. The
@@ -155,6 +155,7 @@ Python with Click, installed as the command `crew`. It needs Docker and Git on t
 | `crew --context <name> [dir]` | Rebind the project to another context, then start |
 | `crew --maintain [--context <name>]` | No project mounted; harness and the context's memory mounted read-write, no other context's memory. For writing contexts, trying changes to agents and prompts, tidying memory, and the seat review (§5). Without `--context` it takes the only context, or asks |
 | `crew --shell …` | The same jail with `bash` in place of OpenCode |
+| `crew --login [--context <name>]` | Sign in to a provider of the context that takes a login (§3). Without `--context` it takes the only context, or asks |
 | `crew --version` | Print the version of the installed package and exit |
 
 - **Project directory.** The launch stops, before anything is written, when the project is `/`, the home directory
@@ -194,12 +195,13 @@ Python with Click, installed as the command `crew`. It needs Docker and Git on t
 - **Build.** The image builds with the builder of the host. A Buildx builder with the `docker-container` driver
   keeps its result in the build cache, where `docker run` does not find it, so the build passes `--load` when Buildx
   is present.
-- **Jail.** `docker run --rm`, named `crew-<slug>`. The slug is `<directory name, cut to 48 characters>-<first 8
-  hex digits of the SHA-256 of the path>`. A second launch for a project, or a second maintain session, whose
-  container runs is refused, with the name of the container. The jail runs as the uid and gid the image was built
-  with (`--user`), and carries the labels `crew.managed=true`, `crew.context=<context>` and `crew.project=<slug>`,
-  or `crew.mode=maintain` in `crew --maintain`. A jail has no capabilities and cannot gain privileges. It gets 3/8 of
-  the CPUs and half of the memory of the Docker host, and 1024 processes.
+- **Jail.** `docker run --rm`, named `crew-<slug>`. The slug is `<directory name, cut to 48 characters>-<first 8 hex
+  digits of the SHA-256 of the path>`. A second launch for a project, or a second maintain session, whose container
+  runs is refused, with the name of the container. The jail runs as the uid and gid the image was built with
+  (`--user`), and carries the labels `crew.managed=true`, `crew.context=<context>` and `crew.project=<slug>`, or
+  `crew.mode=maintain` in `crew --maintain`. The jail of `crew --login` is `crew-login-<context>`, with
+  `crew.mode=login`. A jail has no capabilities and cannot gain privileges. It gets 3/8 of the CPUs and half of the
+  memory of the Docker host, and 1024 processes.
 - **Key file.** The launch stops with instructions when `keys/<context>.env` is missing, when group or others can
   read it, and when the owner cannot read it. `gh` reads `GH_TOKEN` from it when present.
 - **Tokensave** runs as an MCP server in the jail and keeps its index and its configuration in the jail's home
@@ -434,8 +436,8 @@ session's: each context is tidied in a session of its own.
    worktree outside the mounts are read-only. A second launch for a project whose jail runs is refused, with the name
    of the container.
 2. A `company` jail has no personal keys in its environment and cannot see personal memory or the personal OpenCode
-   database, and vice versa. A line added to `preferences.md` in one company jail is visible in another, and so is a
-   login made in one.
+   database, and vice versa. A line added to `preferences.md` in one company jail is visible in another, and a
+   login made with `crew --login --context company` is used in every company jail.
 3. A simple question is answered by `lead` alone. A simple question that needs the web is answered through one fast
    worker.
 4. A research prompt without a named effort is answered by a fast worker and reviewed by a reviewer of another lab.
@@ -480,7 +482,8 @@ source and host spikes. A live run has not confirmed them yet: [PLAN.md](PLAN.md
    `OPENCODE_DISABLE_PROJECT_CONFIG` keeps a project's config out. `instructions` takes `~/…` and absolute paths and
    skips a missing file. The TUI creates
    `~/.config/opencode/cli.json` when it is missing, so the harness ships one. `opencode --standalone` gives each
-   jail its own server.
+   jail its own server. Without it, `opencode` and its subcommands, such as `auth login`, start the background
+   service, which writes `~/.config/opencode/service.json` and fails on the read-only harness mount.
 3. **Config syntax.** `agents`, `system`, ordered `permissions` (`action`, `resource`, `effect`), `disabled`,
    top-level `policies`, and `{file:…}`. A relative `{file:…}` resolves against the directory of the config file,
    which is `/etc/opencode` for a mounted context config: shared prompts are named from the home directory. An agent
@@ -510,26 +513,29 @@ source and host spikes. A live run has not confirmed them yet: [PLAN.md](PLAN.md
     reports (OpenRouter always does), else the model's price in the catalog or the config, else 0. The shell tool sets
     `OPENCODE_SESSION_ID` to the session it runs in, and a read-only connection reads the database while OpenCode
     writes it. `scripts/cost.py` relies on these points. Whether Lyceum reports `usage.cost` is unknown.
-12. **Sign in with ChatGPT.** OpenCode 2.4.3 offers it under the provider `openai`, keeps the login in the home,
-    and refuses one that did not allow token sharing. The sign-in sends the browser to a port in the jail, and
-    OpenCode takes the address pasted instead. It offers only the models of the catalog's `openai-chatgpt` list, at
-    a cost of 0 and with windows of 272K (Astra and models before GPT-6.1) and 500K (the others), and it does not
-    retry once the plan's usage is spent. The list comes from OpenCode's live catalog (models.opencode.ai), refreshed
-    while it runs. The snapshot built into 2.4.3 and the plugin's fallback lack `gpt-6.3-astra`, so frontier d of
-    `codex` fails on a first start before the catalog has loaded and after a failed refresh.
+12. **Sign in with ChatGPT.** OpenCode 2.4.3 offers it under the provider `openai`, keeps the login in its
+    database (§10.13), and refuses one that did not allow token sharing. The sign-in sends the browser to a port in
+    the jail, and OpenCode takes the address pasted instead. It offers only the models of the catalog's
+    `openai-chatgpt` list, at a cost of 0 and with windows of 272K (Astra and models before GPT-6.1) and 500K (the
+    others), and it does not retry once the plan's usage is spent. The list comes from OpenCode's live catalog
+    (models.opencode.ai), refreshed while it runs. The snapshot built into 2.4.3 and the plugin's fallback lack
+    `gpt-6.3-astra`, so frontier d of `codex` fails on a first start before the catalog has loaded and after a failed
+    refresh.
 13. **One database for several jails.** OpenCode 2.4.3 keeps logins (table `credential`) and sessions in one SQLite
-    database; a legacy `auth.json` is only imported once. `OPENCODE_DB` moves that whole database, and no variable
-    moves the logins alone; `XDG_DATA_HOME` would also move the snapshots, which hold a project's files. OpenCode does
-    not create the database's directory, and its server does not start without it. `opencode session list` and
-    `--continue` take the sessions of the project OpenCode starts in: a directory, or a repository by its first
-    commit, so two checkouts of one repository, and the run worktrees, list each other's sessions. The database runs
-    in WAL mode with a busy timeout of 5 s. Processes with different homes wrote one database at the same time, one of
-    them running a background subagent while others started, and it stayed intact. Processes that create a database at
-    the same moment race: the losers exit with "Standalone server exited before reporting readiness" and start on a
-    second try; a migration after an upgrade is expected to race the same way. The probes ran as processes on a Linux
-    host, not in containers. Jails on a Linux Docker host share its kernel, so SQLite's locks and the shared memory of
-    the `-shm` file are expected to work through bind mounts as between those processes (an inference). Docker Desktop
-    keeps the database on a file share of its VM, which was not probed.
+    database; a legacy `auth.json` is only imported once. `opencode auth login --standalone` writes the login into the
+    database `OPENCODE_DB` names, with `~/.config` read-only, and OpenCode in another home lists it from there.
+    `OPENCODE_DB` moves that whole database, and no variable moves the logins alone; `XDG_DATA_HOME` would also move
+    the snapshots, which hold a project's files. OpenCode does not create the database's directory, and its server
+    does not start without it. `opencode session list` and `--continue` take the sessions of the project OpenCode
+    starts in: a directory, or a repository by its first commit, so two checkouts of one repository, and the run
+    worktrees, list each other's sessions. The database runs in WAL mode with a busy timeout of 5 s. Processes with
+    different homes wrote one database at the same time, one of them running a background subagent while others
+    started, and it stayed intact. Processes that create a database at the same moment race: the losers exit with
+    "Standalone server exited before reporting readiness" and start on a second try; a migration after an upgrade is
+    expected to race the same way. The probes ran as processes on a Linux host, not in containers. Jails on a Linux
+    Docker host share its kernel, so SQLite's locks and the shared memory of the `-shm` file are expected to work
+    through bind mounts as between those processes (an inference). Docker Desktop keeps the database on a file share
+    of its VM, which was not probed.
 
 ## 11. Sources
 

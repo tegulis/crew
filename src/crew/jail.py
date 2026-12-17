@@ -16,11 +16,16 @@ DATABASE = "/var/lib/opencode"
 """Where a jail sees the directory of its context's OpenCode database. Outside the home, Docker creates the mount
 point in the container, not in a home on the host."""
 MAINTAIN = "maintain"
+LOGIN = "login"
 
 OPENCODE = ["opencode", "--standalone"]
 """A private OpenCode server per jail: a container has no background service to share."""
 
 SHELL = ["bash"]
+
+SIGN_IN = ["opencode", "auth", "login", "--standalone"]
+"""OpenCode's login. Without `--standalone` it starts OpenCode's background service, which writes
+`~/.config/opencode/service.json` and fails on the read-only harness mount."""
 
 
 @dataclass(frozen=True)
@@ -80,7 +85,7 @@ class Jail:
 
     name: str
     workdir: str
-    key_file: Path
+    key_file: Path | None
     mounts: list[Mount]
     env: dict[str, str] = field(default_factory=dict)
     labels: dict[str, str] = field(default_factory=dict)
@@ -90,9 +95,9 @@ class Jail:
     def run_arguments(self, image: str, command: list[str], tty: bool, limits: Limits) -> list[str]:
         """The arguments of `docker run`.
 
-        The keys reach the jail through `--env-file`, so they never appear in a process list. The jail runs as the
-        caller's uid and gid, which the image was built with, and its labels say what manages it. `TERM` and
-        `COLORTERM` are passed on from the caller's terminal.
+        The keys reach the jail through `--env-file`, so they never appear in a process list; a jail without a key
+        file gets none. The jail runs as the caller's uid and gid, which the image was built with, and its labels say
+        what manages it. `TERM` and `COLORTERM` are passed on from the caller's terminal.
         """
         arguments = ["run", "--rm", "--init", "--interactive"]
         if tty:
@@ -100,7 +105,9 @@ class Jail:
         arguments += ["--name", self.name, "--user", f"{self.uid}:{self.gid}", *CONFINEMENT, *limits.arguments()]
         for label, value in self.labels.items():
             arguments += ["--label", f"{label}={value}"]
-        arguments += ["--workdir", self.workdir, "--env-file", str(self.key_file)]
+        arguments += ["--workdir", self.workdir]
+        if self.key_file is not None:
+            arguments += ["--env-file", str(self.key_file)]
         for name, value in self.env.items():
             arguments += ["--env", f"{name}={value}"]
         arguments += ["--env", "TERM", "--env", "COLORTERM"]
@@ -178,6 +185,25 @@ def maintain_jail(home: Home, context: str, key_file: Path) -> Jail:
     env = {"CREW_CONTEXT": context, "CREW_AGENT": MAINTAIN, **_opencode_env(), **_tokensave_env()}
     labels = {"crew.managed": "true", "crew.context": context, "crew.mode": MAINTAIN}
     return Jail(f"crew-{MAINTAIN}", MEMORY, key_file, mounts, env, labels)
+
+
+def login_jail(home: Home, context: str) -> Jail:
+    """The jail of `crew --login`: OpenCode's login, which it keeps in the context's database.
+
+    It mounts no project, no memory, no home and no key file: what OpenCode leaves in the home goes with the
+    container. The harness and the context's config are mounted as in the other jails, so OpenCode knows a provider
+    that only the context declares.
+    """
+    _prepare_database(home, context)
+    _link_system_config(home, context)
+    mounts = [
+        Mount(home.harness, HARNESS, readonly=True),
+        Mount(home.system(context), SYSTEM_CONFIG, readonly=True),
+        Mount(home.database(context), DATABASE),
+    ]
+    env = {"CREW_CONTEXT": context, **_opencode_env()}
+    labels = {"crew.managed": "true", "crew.context": context, "crew.mode": LOGIN}
+    return Jail(f"crew-{LOGIN}-{context}", JAIL_HOME, None, mounts, env, labels)
 
 
 def hidden_worktree_records(git: Path, mounted: tuple[Path, ...]) -> list[Path]:

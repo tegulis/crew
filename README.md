@@ -20,6 +20,7 @@ crew ~/code/shop                      # the jail of a project, with OpenCode and
 crew --context company ~/code/shop    # bind the project to another context, then start
 crew --shell ~/code/shop              # bash in the same jail
 crew --maintain                       # write a context, try a prompt change, tidy memory
+crew --login --context codex          # sign in to a provider that takes a login, once per context
 ```
 
 The first run copies the harness to `~/.crew/shared/opencode/`, binds the project to a context and stops with
@@ -33,9 +34,9 @@ Vertex or OpenAI, which have Safety Retention endpoints: those may keep prompts 
 the account's privacy settings too, which excludes them at any provider. `lyceum` sends nothing for retention: under
 Lyceum's terms for commercial customers, inputs and outputs of inference are not stored beyond what is technically
 necessary. `codex` runs a ChatGPT Pro subscription through OpenCode's `openai` provider, and usage counts against the
-plan. Its credential is a Sign in with ChatGPT login, made once for the context: every jail of `codex` uses it, and
-no jail of another context can read it. There is no ZDR on this route, and a personal plan trains by
-default until the account's data controls opt out. Do not use it for work that must not train a model.
+plan. Its credential is a Sign in with ChatGPT login, made once with `crew --login --context codex`: every jail of
+`codex` uses it, and no jail of another context can read it. There is no ZDR on this route, and a personal plan trains
+by default until the account's data controls opt out. Do not use it for work that must not train a model.
 [SPEC.md](SPEC.md) §3 says what is retained all the same, and how to sign in.
 
 A project is the top of a checkout with a `.git` directory, or a directory in no repository. `crew` refuses a
