@@ -35,7 +35,8 @@ HOST
 │                                    skills/, scripts/, contexts/<context>.jsonc
 ├─ ~/.crew/system/<context>/         opencode.json, opencode.jsonc, agents: links into the harness mount
 ├─ ~/.crew/memory/<context>/         preferences.md, notes/, runs.jsonl
-├─ ~/.crew/homes/<slug>/             private home per project (sessions, caches)
+├─ ~/.crew/homes/<context>/<slug>/   private home per context and project (sessions, caches, logins)
+├─ ~/.crew/homes/<context>/maintain/ the home of the context's maintain jail
 └─ ~/.crew/wt/<slug>/                run directories: external worktrees, research answers
 
 JAIL (one per project; user `crew` with host uid)
@@ -43,7 +44,7 @@ JAIL (one per project; user `crew` with host uid)
   <project>/.git/config, <project>/.git/hooks ro   (when .git is a directory)
   <project>/.git/worktrees/<id>              ro   (each whose worktree lies outside these mounts)
   ~/.crew/wt/<slug>         (same host path)  rw
-  /home/crew                ← homes/<slug>
+  /home/crew                ← homes/<context>/<slug>
   /home/crew/.config/opencode ← shared/opencode                   ro
   /etc/opencode             ← system/<context>                    ro
   /home/crew/.crew          ← memory/<context>                    rw
@@ -54,7 +55,7 @@ JAIL (one per project; user `crew` with host uid)
 
 - **`CREW_HOME`** names another directory than `~/.crew`. Two versions of Crew that are compared need one each:
   sharing it, both run whichever harness was installed last.
-- **Context** = one key file + one model config + one memory directory. A context exists when
+- **Context** = one key file + one model config + one memory directory + its jails' homes. A context exists when
   `contexts/<context>.jsonc` exists. The package ships two, `default` (every model through OpenRouter) and `lyceum`
   (Lyceum serverless inference); any other is yours. A provider whose key is not in the context's key file cannot be
   used from that jail. A `provider.use` policy of the harness denies every provider and the context's allows its
@@ -116,7 +117,10 @@ JAIL (one per project; user `crew` with host uid)
   runs on its own, and `gc.worktreePruneExpire=never`, which keeps the records a `git gc` would expire, such as that
   of a worktree you add while the jail runs. The jail rules forbid `git gc`, `git maintenance` and
   `git worktree prune`.
-- **Private home per project** keeps OpenCode sessions, locks and caches from colliding across concurrent jails.
+- **Private home per context and project** keeps OpenCode sessions, locks and caches from colliding across concurrent
+  jails. A home belongs to one context, and so does the maintain jail's (`homes/<context>/maintain`): what a session
+  leaves there, such as a provider's login or a transcript, stays out of the jails of other contexts. A project
+  rebound with `crew --context` starts in the home of its new context, and the old one stays for a return.
 
 ## 4. Launcher
 

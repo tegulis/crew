@@ -55,7 +55,7 @@ def test_a_project_jail_mounts_what_the_spec_lists(home, project):
         (str(project / ".git/config"), str(project / ".git/config"), True),
         (str(project / ".git/hooks"), str(project / ".git/hooks"), True),
         (str(home.worktrees(name)), str(home.worktrees(name)), False),
-        (str(home.jail_home(name)), "/home/crew", False),
+        (str(home.jail_home("default", name)), "/home/crew", False),
         (str(home.harness), "/home/crew/.config/opencode", True),
         (str(home.system("default")), "/etc/opencode", True),
         (str(home.memory("default")), "/home/crew/.crew", False),
@@ -66,7 +66,7 @@ def test_every_mount_source_exists_before_docker_would_create_it_as_root(home, p
     jail_ = jail.project_jail(home, project, "default", key_file(home))
     for mount in jail_.mounts:
         assert mount.source.exists(), mount.source
-    jail_home = home.jail_home(slug(project))
+    jail_home = home.jail_home("default", slug(project))
     assert (jail_home / ".config/opencode").is_dir()
     assert (jail_home / ".config/tokensave").is_dir()
     assert (jail_home / ".local/state/tokensave").is_dir()
@@ -269,7 +269,7 @@ def test_a_linked_worktrees_directory_stops_the_launch_before_anything_is_writte
     with pytest.raises(CrewError) as error:
         jail.project_jail(home, project, "default", key_file(home))
     assert f"{project / '.git' / 'worktrees'} is a symbolic link" in error.value.message
-    assert not home.jail_home(slug(project)).exists()
+    assert not home.jail_home("default", slug(project)).exists()
     assert not home.worktrees(slug(project)).exists()
 
 
@@ -283,12 +283,12 @@ def test_the_maintain_jail_mounts_harness_and_the_memory_of_its_context_writable
     assert jail_.name == "crew-maintain"
     assert jail_.workdir == "/home/crew/.crew"
     assert [(str(mount.source), mount.target, mount.readonly) for mount in jail_.mounts] == [
-        (str(home.jail_home("maintain")), "/home/crew", False),
+        (str(home.jail_home("default", "maintain")), "/home/crew", False),
         (str(home.harness), "/home/crew/.config/opencode", False),
         (str(home.system("default")), "/etc/opencode", True),
         (str(home.memory("default")), "/home/crew/.crew/default", False),
     ]
-    assert (home.jail_home("maintain") / ".crew" / "default").is_dir()
+    assert (home.jail_home("default", "maintain") / ".crew" / "default").is_dir()
     assert jail_.env == {
         "CREW_CONTEXT": "default",
         "CREW_AGENT": "maintain",
@@ -343,8 +343,30 @@ def test_a_small_docker_host_still_gives_one_cpu():
     assert Limits.of(2, 4 * 2**30).cpus == 1
 
 
-def test_the_maintain_jail_leaves_the_mount_point_of_another_context(home):
-    """A running session on that context may have its memory mounted there."""
-    jail.maintain_jail(home, "lyceum", home.key_file("lyceum"))
-    jail.maintain_jail(home, "default", key_file(home))
-    assert sorted(path.name for path in (home.jail_home("maintain") / ".crew").iterdir()) == ["default", "lyceum"]
+def home_mount(jail_: Jail) -> Path:
+    return mounts(jail_)["/home/crew"].source
+
+
+def test_a_login_kept_in_one_contexts_project_home_is_not_in_the_home_of_another(home, project):
+    """A project rebound to another context gets another home: a login in the first stays out of reach."""
+    personal = home_mount(jail.project_jail(home, project, "codex", home.key_file("codex")))
+    login = personal / ".local/share/opencode/auth.json"
+    login.parent.mkdir(parents=True)
+    login.write_text("token")
+    company = home_mount(jail.project_jail(home, project, "company", home.key_file("company")))
+    assert company != personal
+    assert not company.is_relative_to(personal) and not personal.is_relative_to(company)
+    assert not (company / ".local/share/opencode/auth.json").exists()
+
+
+def test_a_login_kept_in_one_contexts_maintain_home_is_not_in_the_home_of_another(home):
+    personal = home_mount(jail.maintain_jail(home, "codex", home.key_file("codex")))
+    login = personal / ".local/share/opencode/auth.json"
+    login.parent.mkdir(parents=True)
+    login.write_text("token")
+    company = home_mount(jail.maintain_jail(home, "company", home.key_file("company")))
+    assert company != personal
+    assert not company.is_relative_to(personal) and not personal.is_relative_to(company)
+    assert not (company / ".local/share/opencode/auth.json").exists()
+    assert sorted(path.name for path in (company / ".crew").iterdir()) == ["company"]
+

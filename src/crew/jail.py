@@ -125,12 +125,12 @@ def project_jail(home: Home, project: Path, context: str, key_file: Path) -> Jai
             mounts.append(Mount(record, str(record), readonly=True))
 
     worktrees.mkdir(parents=True, exist_ok=True)
-    _prepare_jail_home(home.jail_home(name))
+    _prepare_jail_home(home.jail_home(context, name))
     _prepare_memory(home.memory(context))
     _link_system_config(home, context)
     mounts += [
         Mount(worktrees, str(worktrees)),
-        Mount(home.jail_home(name), JAIL_HOME),
+        Mount(home.jail_home(context, name), JAIL_HOME),
         Mount(home.harness, HARNESS, readonly=True),
         Mount(home.system(context), SYSTEM_CONFIG, readonly=True),
         Mount(home.memory(context), MEMORY),
@@ -152,13 +152,13 @@ def project_jail(home: Home, project: Path, context: str, key_file: Path) -> Jai
 def maintain_jail(home: Home, context: str, key_file: Path) -> Jail:
     """The jail of `crew --maintain`: no project, the harness and the memory of the context writable.
 
-    The context decides the keys and the models of the session. Its memory is mounted at `~/.crew/<context>/`, the
-    path the prompts name, and no other context's memory is: it would reach the providers of this context.
+    The context decides the keys, the models and the home of the session. Its memory is mounted at
+    `~/.crew/<context>/`, the path the prompts name, and no other context's memory is: it would reach the providers
+    of this context.
     """
     memory = f"{MEMORY}/{context}"
-    jail_home = home.jail_home(MAINTAIN)
+    jail_home = home.jail_home(context, MAINTAIN)
     _prepare_jail_home(jail_home)
-    # The mount point of the memory. Those of other contexts stay: one may be the mount of a running session.
     (jail_home / Path(memory).relative_to(JAIL_HOME)).mkdir(exist_ok=True)
     _prepare_memory(home.memory(context))
     _link_system_config(home, context)

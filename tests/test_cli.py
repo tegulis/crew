@@ -218,6 +218,17 @@ def test_context_rebinds_the_project_and_starts(host):
     assert f"type=bind,source={host.home.memory('company')},target=/home/crew/.crew" in option(run, "--mount")
 
 
+def test_a_rebound_project_starts_in_the_home_of_its_new_context(host):
+    host.crew(host.project)
+    host.add_keys()
+    host.add_context("company")
+    assert host.crew(host.project).returncode == 0
+    assert host.crew("--context", "company", host.project).returncode == 0
+    homes = [option(call, "--mount") for call in host.docker.calls() if call[0] == "run"]
+    assert f"type=bind,source={host.home.jail_home('default', host.slug)},target=/home/crew" in homes[0]
+    assert f"type=bind,source={host.home.jail_home('company', host.slug)},target=/home/crew" in homes[1]
+
+
 def test_an_unknown_context_is_refused_and_the_binding_stays(host):
     host.crew(host.project)
     result = host.crew("--context", "company", host.project)
@@ -306,7 +317,9 @@ def test_maintain_with_a_context_does_not_ask(host):
     host.add_keys()
     host.add_context("company")
     assert host.crew("--maintain", "--context", "default").returncode == 0
-    assert "CREW_CONTEXT=default" in option(host.run_call(), "--env")
+    run = host.run_call()
+    assert "CREW_CONTEXT=default" in option(run, "--env")
+    assert f"type=bind,source={host.home.jail_home('default', 'maintain')},target=/home/crew" in option(run, "--mount")
 
 
 def test_a_refused_maintain_launch_leaves_the_mount_point_of_the_running_session(host):
@@ -314,7 +327,7 @@ def test_a_refused_maintain_launch_leaves_the_mount_point_of_the_running_session
     host.add_keys()
     host.add_context("company")
     assert host.crew("--maintain", "--context", "company").returncode == 0
-    running = host.home.jail_home("maintain") / ".crew" / "company"
+    running = host.home.jail_home("company", "maintain") / ".crew" / "company"
     host.docker.exit("container inspect", 0)
     result = host.crew("--maintain", "--context", "default")
     assert result.returncode == 1

@@ -52,8 +52,12 @@ class Home:
         """The file that names a project's context."""
         return self.root / "projects" / slug
 
-    def jail_home(self, slug: str) -> Path:
-        return self.root / "homes" / slug
+    def jail_home(self, context: str, slug: str) -> Path:
+        """The home of a project's jail in a context, or of the maintain jail when `slug` is "maintain".
+
+        A context's jails see no other context's homes, so a login one of them keeps there stays in that context.
+        """
+        return self.root / "homes" / validate_context_name(context) / slug
 
     def worktrees(self, slug: str) -> Path:
         return self.root / "wt" / slug
