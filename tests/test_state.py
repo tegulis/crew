@@ -21,11 +21,10 @@ def test_crew_home_names_another_directory(monkeypatch, tmp_path):
 def test_paths_follow_the_layout_of_the_spec(tmp_path):
     home = Home(tmp_path)
     assert home.harness == tmp_path / "shared/opencode"
-    assert home.context_config("default") == tmp_path / "shared/opencode/contexts/default.jsonc"
+    assert home.context_config("default") == tmp_path / "contexts/default/opencode.jsonc"
     assert home.key_file("default") == tmp_path / "keys/default.env"
     assert home.memory("default") == tmp_path / "memory/default"
     assert home.system("default") == tmp_path / "system/default"
-    assert home.binding("app-12345678") == tmp_path / "projects/app-12345678"
     assert home.jail_home("default", "app-12345678") == tmp_path / "homes/default/app-12345678"
     assert home.jail_home("default", "maintain") == tmp_path / "homes/default/maintain"
     assert home.database("default") == tmp_path / "db/default"

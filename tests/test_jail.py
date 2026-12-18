@@ -57,7 +57,7 @@ def test_a_project_jail_mounts_what_the_spec_lists(home, project):
         (str(home.worktrees(name)), str(home.worktrees(name)), False),
         (str(home.jail_home("default", name)), "/home/crew", False),
         (str(home.harness), "/home/crew/.config/opencode", True),
-        (str(home.system("default")), "/etc/opencode", True),
+        (str((home.system("default") / "shipped")), "/etc/opencode", True),
         (str(home.memory("default")), "/home/crew/.crew", False),
         (str(home.database("default")), "/var/lib/opencode", False),
     ]
@@ -100,29 +100,29 @@ def test_memory_that_exists_is_kept(home, project):
 
 SYSTEM_LINKS = {
     "opencode.json": "/home/crew/.config/opencode/opencode.jsonc",
-    "opencode.jsonc": "/home/crew/.config/opencode/contexts/default.jsonc",
+    "opencode.jsonc": "/home/crew/.config/opencode/shipped-contexts/default.jsonc",
     "agents": "/home/crew/.config/opencode/agents",
 }
 
 
 def test_the_system_config_is_links_to_harness_context_and_agents(home, project):
     jail.project_jail(home, project, "default", key_file(home))
-    directory = home.system("default")
+    directory = (home.system("default") / "shipped")
     assert {name: os.readlink(directory / name) for name in os.listdir(directory)} == SYSTEM_LINKS
 
 
 def test_the_maintain_jail_has_the_same_system_config(home):
     jail.maintain_jail(home, "default", key_file(home))
-    directory = home.system("default")
+    directory = (home.system("default") / "shipped")
     assert {name: os.readlink(directory / name) for name in os.listdir(directory)} == SYSTEM_LINKS
 
 
 def test_a_wrong_system_link_is_replaced(home, project):
-    directory = home.system("default")
+    directory = (home.system("default") / "shipped")
     directory.mkdir(parents=True)
     (directory / "opencode.jsonc").write_text("{}")
     jail.project_jail(home, project, "default", key_file(home))
-    assert os.readlink(directory / "opencode.jsonc") == "/home/crew/.config/opencode/contexts/default.jsonc"
+    assert os.readlink(directory / "opencode.jsonc") == "/home/crew/.config/opencode/shipped-contexts/default.jsonc"
 
 
 def test_the_environment_names_context_agent_and_worktrees(home, project):
@@ -280,15 +280,15 @@ def test_a_repository_without_linked_worktrees_has_no_records_to_protect(project
     assert jail.hidden_worktree_records(project / ".git", (project,)) == []
 
 
-def test_the_maintain_jail_mounts_harness_and_the_memory_of_its_context_writable_and_no_project(home):
+def test_the_maintain_jail_mounts_only_its_context_memory_and_has_a_read_only_harness(home):
     (home.memory("company") / "notes").mkdir(parents=True)
     jail_ = jail.maintain_jail(home, "default", key_file(home))
-    assert jail_.name == "crew-maintain"
+    assert jail_.name == "crew-maintain-default"
     assert jail_.workdir == "/home/crew/.crew"
     assert [(str(mount.source), mount.target, mount.readonly) for mount in jail_.mounts] == [
         (str(home.jail_home("default", "maintain")), "/home/crew", False),
-        (str(home.harness), "/home/crew/.config/opencode", False),
-        (str(home.system("default")), "/etc/opencode", True),
+        (str(home.harness), "/home/crew/.config/opencode", True),
+        (str((home.system("default") / "shipped")), "/etc/opencode", True),
         (str(home.memory("default")), "/home/crew/.crew/default", False),
         (str(home.database("default")), "/var/lib/opencode", False),
     ]
@@ -401,7 +401,7 @@ def test_the_login_jail_mounts_the_config_and_the_database_and_no_home_and_no_ke
     assert jail_.key_file is None
     assert [(str(mount.source), mount.target, mount.readonly) for mount in jail_.mounts] == [
         (str(home.harness), "/home/crew/.config/opencode", True),
-        (str(home.system("codex")), "/etc/opencode", True),
+        (str((home.system("codex") / "shipped")), "/etc/opencode", True),
         (str(home.database("codex")), "/var/lib/opencode", False),
     ]
     assert jail_.env == {
@@ -411,7 +411,7 @@ def test_the_login_jail_mounts_the_config_and_the_database_and_no_home_and_no_ke
         "OPENCODE_DB": "/var/lib/opencode/opencode.db",
     }
     assert jail_.labels == {"crew.managed": "true", "crew.context": "codex", "crew.mode": "login"}
-    assert os.readlink(home.system("codex") / "opencode.jsonc") == "/home/crew/.config/opencode/contexts/codex.jsonc"
+    assert os.readlink((home.system("codex") / "shipped") / "opencode.jsonc") == "/home/crew/.config/opencode/shipped-contexts/codex.jsonc"
     assert home.database("codex").is_dir()
 
 

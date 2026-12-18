@@ -1,5 +1,6 @@
 import json
 import re
+import subprocess
 from importlib import resources
 from pathlib import Path
 from itertools import product
@@ -33,7 +34,7 @@ def shared() -> dict:
 
 
 def context(name: str) -> dict:
-    return jsonc.loads(read(f"contexts/{name}.jsonc"))
+    return jsonc.loads(read(f"shipped-contexts/{name}.jsonc"))
 
 
 def base(model: str) -> str:
@@ -60,8 +61,8 @@ def test_the_first_sync_copies_the_harness_with_its_stamp(tmp_path):
     home = Home(tmp_path)
     assert harness.sync(home) == f"Copied the default harness to {home.harness}."
     for name in ("AGENTS.md", "opencode.jsonc", "cli.json", "agents/lead.md", "agents/maintain.md",
-                 "prompts/worker.md", "prompts/reviewer.md", "prompts/judge.md", "contexts/default.jsonc",
-                 "contexts/lyceum.jsonc", "contexts/codex.jsonc", "skills/tidy-memory/SKILL.md", "scripts/cost.py"):
+                 "prompts/worker.md", "prompts/reviewer.md", "prompts/judge.md", "shipped-contexts/default.jsonc",
+                 "shipped-contexts/lyceum.jsonc", "shipped-contexts/codex.jsonc", "skills/tidy-memory/SKILL.md", "scripts/cost.py"):
         assert (home.harness / name).is_file(), name
     assert (home.harness / "skills").is_dir()
     assert not (home.harness / "__init__.py").exists()
@@ -84,7 +85,7 @@ def test_another_stamp_replaces_every_file(seeded):
     (seeded.harness / "prompts" / "dev.md").write_text("a prompt the package no longer ships\n")
     (seeded.harness / "skills" / "old").mkdir()
     (seeded.harness / "skills" / "old" / "SKILL.md").write_text("an old skill\n")
-    (seeded.harness / "contexts" / "default.jsonc").write_text("{}")
+    (seeded.harness / "shipped-contexts" / "default.jsonc").write_text("{}")
 
     message = harness.sync(seeded)
 
@@ -93,7 +94,7 @@ def test_another_stamp_replaces_every_file(seeded):
     )
     assert files(seeded) == before
     assert (seeded.harness / "AGENTS.md").read_text() == read("AGENTS.md")
-    assert (seeded.harness / "contexts" / "default.jsonc").read_text() == read("contexts/default.jsonc")
+    assert (seeded.harness / "shipped-contexts" / "default.jsonc").read_text() == read("shipped-contexts/default.jsonc")
     assert not (seeded.harness / "skills" / "old").exists()
     assert harness.sync(seeded) is None
 
@@ -107,20 +108,6 @@ def test_a_harness_without_a_stamp_is_replaced(seeded):
 
 def test_the_package_ships_the_default_the_lyceum_and_the_codex_context(seeded):
     assert contexts.names(seeded) == ["codex", "default", "lyceum"]
-
-
-def test_the_contexts_the_package_does_not_ship_stay(seeded):
-    (seeded.harness / ".stamp").write_text("0.4.2 0123456789abcdef\n")
-    company = seeded.harness / "contexts" / "company.jsonc"
-    company.write_text('{ "model": "lyceum/z-ai/glm-5.3" }')
-    (seeded.harness / "contexts" / "notes.md").write_text("not a context\n")
-
-    message = harness.sync(seeded)
-
-    assert message.endswith("Kept your contexts: company.")
-    assert company.read_text() == '{ "model": "lyceum/z-ai/glm-5.3" }'
-    assert not (seeded.harness / "contexts" / "notes.md").exists()
-    assert contexts.names(seeded) == ["codex", "company", "default", "lyceum"]
 
 
 def test_the_directory_of_the_harness_stays_the_one_running_jails_mounted(seeded):
@@ -174,7 +161,7 @@ def test_a_worker_gets_the_base_and_its_reviewer_checks_that_it_stays():
     lead = " ".join(read("agents/lead.md").split())
     assert "each with the task, the path of its worktree, `base`" in lead
     assert "the commit your work starts from (`base`)" in " ".join(read("prompts/worker.md").split())
-    assert "git -C <worktree> merge-base --is-ancestor <base> HEAD" in read("prompts/reviewer.md")
+    assert "git -C <worktree> merge-base --is-ancestor <base> <id>" in read("prompts/reviewer.md")
 
 
 def test_the_shared_config_selects_the_agent_and_loads_the_preferences():
@@ -210,13 +197,13 @@ def test_the_shared_config_denies_every_provider():
 
 def test_the_shipped_configs_pass_the_launchers_validation(seeded):
     for name in contexts.names(seeded):
-        contexts.require_models(seeded, name)
+        contexts.require_models(seeded, name, seeded.harness)
 
 
 def test_key_variables_come_from_the_providers_that_declare_them(seeded):
-    assert contexts.expected_keys(seeded, "default") == ["OPENROUTER_API_KEY"]
-    assert contexts.expected_keys(seeded, "lyceum") == ["LYCEUM_API_KEY"]
-    assert contexts.expected_keys(seeded, "codex") == []
+    assert contexts.expected_keys(context("default")) == ["OPENROUTER_API_KEY"]
+    assert contexts.expected_keys(context("lyceum")) == ["LYCEUM_API_KEY"]
+    assert contexts.expected_keys(context("codex")) == []
 
 
 def test_every_tokensave_tool_is_denied_and_read_tools_are_allowed_by_name():
@@ -243,7 +230,9 @@ def test_a_role_that_works_in_a_worktree_is_told_where_its_shell_starts(role):
 @pytest.mark.parametrize("role", ROLES)
 def test_the_role_prompts_hold_the_loop_guards(role):
     prompt = " ".join(read(f"prompts/{role}.md").split())
-    for guard in ("before you start", "Each command runs once", "one suite run and one build",
+    if role != "judge":
+        assert "one suite run and one build" in prompt
+    for guard in ("before you start", "Each command runs once",
                   "names the worktree it runs in, in the command itself", "first response"):
         assert guard in prompt, (role, guard)
 
@@ -320,7 +309,7 @@ def test_a_context_holds_a_pinned_model_per_agent_and_nothing_else(name):
 
 
 def test_the_seeded_default_context_passes_the_launchers_check(seeded):
-    assert contexts.unpinned(seeded, "default") == []
+    assert contexts.require_models(seeded, "default", seeded.harness) == context("default")
 
 
 @pytest.mark.parametrize("name", SHIPPED)
@@ -492,7 +481,59 @@ def test_the_prompt_of_lead_names_the_six_levels_and_the_two_minimums():
     prompt = read("agents/lead.md")
     for level in range(1, 7):
         assert f"| {level} |" in prompt
-    assert "Research is at least level 2. Coding is at least level 3." in prompt
+    assert "Research and coding are at least level 2." in prompt
+    assert "A single worker" in prompt
+    assert "Use competition only when the user asks" in prompt
+
+
+def test_review_and_judge_use_full_approved_commit_ids():
+    reviewer = read("prompts/reviewer.md")
+    judge = read("prompts/judge.md")
+    lead = read("agents/lead.md")
+    assert "`approve <full commit object ID>`" in reviewer
+    assert "status --porcelain=v1 --untracked-files=all" in reviewer
+    assert "diff <base>...<approved-id>" in judge
+    assert "show <approved-id>:<path>" in judge
+    assert "`pick <full approved commit object ID>`" in judge
+    assert "`pick <number>`" in judge  # Research still chooses by answer number.
+    assert "Accept only `pick <approved ID>`" in lead
+
+
+@pytest.mark.parametrize("change", ["none", "untracked", "staged", "new commit"])
+def test_delivery_command_branches_only_from_the_clean_approved_object(tmp_path, change):
+    repo = tmp_path / "repo"
+    tree = tmp_path / "work tree"
+    repo.mkdir()
+
+    def git(directory, *args):
+        return subprocess.check_output(
+            ["git", "-C", str(directory), "-c", "user.name=Tester", "-c", "user.email=test@example.com", *args],
+            text=True,
+        ).strip()
+
+    git(repo, "init", "-q")
+    git(repo, "commit", "-qm", "base", "--allow-empty")
+    git(repo, "worktree", "add", "-qb", "attempt", str(tree))
+    git(tree, "commit", "-qm", "approved", "--allow-empty")
+    approved = git(tree, "rev-parse", "--verify", "HEAD")
+    if change in {"untracked", "staged"}:
+        (tree / "extra").write_text("extra\n")
+    if change == "staged":
+        git(tree, "add", "extra")
+    if change == "new commit":
+        git(tree, "commit", "-qm", "unreviewed", "--allow-empty")
+
+    lead = read("agents/lead.md")
+    gate = next(block for block in re.findall(r"```sh\n(.*?)```", lead, re.S) if 'git branch -- "$name"' in block)
+    script = gate.replace("<run>/<n>", str(tree)).replace("<full approved commit object ID>", approved)
+    result = subprocess.run(["sh", "-c", script.replace("<delivery branch>", "delivery")], cwd=repo, capture_output=True)
+    branch = git(repo, "branch", "--list", "delivery")
+    if change == "none":
+        assert result.returncode == 0, result.stderr
+        assert git(repo, "rev-parse", "delivery") == approved
+    else:
+        assert result.returncode == 1
+        assert branch == ""
 
 
 def test_lead_removes_a_branch_only_on_the_users_word_and_after_a_backup():
@@ -522,7 +563,7 @@ def test_a_summary_of_the_runs_holds_their_cost_and_reads_null_as_unpriced(path)
 
 def test_the_seat_review_rechecks_the_providers_the_default_context_ignores():
     prompt = " ".join(read("agents/maintain.md").split())
-    assert "Compare `provider.ignore` in `contexts/default.jsonc`" in prompt
+    assert "Compare `provider.ignore` in `shipped-contexts/default.jsonc`" in prompt
     assert "https://openrouter.ai/api/v1/endpoints/zdr marks `safety_retention`" in prompt
 
 
@@ -535,58 +576,3 @@ def test_the_harness_ships_the_tidy_memory_skill():
     assert "A lesson for the rules, a prompt or a skill is a change to the Crew repository" in text
     assert "edit no harness file for it" in text
     assert "act on the user's word" in text
-
-
-def test_a_context_of_the_users_keeps_its_name_when_a_new_version_ships_one_of_that_name(seeded):
-    (seeded.harness / "contexts" / "lyceum.jsonc").write_text('{ "model": "lyceum/z-ai/glm-5.3" }')
-    (seeded.harness / ".contexts").write_text("codex\ndefault\n")
-    (seeded.harness / ".stamp").write_text("0.4.2 0123456789abcdef\n")
-
-    message = harness.sync(seeded)
-
-    aside = seeded.harness / "contexts" / "lyceum.jsonc.shipped"
-    assert message.endswith(
-        f"Kept your contexts: lyceum. Crew {__version__} ships a context lyceum too: yours stays, and the shipped one "
-        f"is {aside}."
-    )
-    assert (seeded.harness / "contexts" / "lyceum.jsonc").read_text() == '{ "model": "lyceum/z-ai/glm-5.3" }'
-    assert aside.read_text() == read("contexts/lyceum.jsonc")
-    assert contexts.names(seeded) == ["codex", "default", "lyceum"]
-
-    (seeded.harness / ".stamp").write_text("0.4.3 0123456789abcdef\n")
-    assert "ships a context lyceum too" in harness.sync(seeded)
-    assert (seeded.harness / "contexts" / "lyceum.jsonc").read_text() == '{ "model": "lyceum/z-ai/glm-5.3" }'
-
-
-def test_a_shipped_context_arrives_once_the_users_of_that_name_is_gone(seeded):
-    (seeded.harness / "contexts" / "lyceum.jsonc").write_text('{ "model": "lyceum/z-ai/glm-5.3" }')
-    (seeded.harness / ".contexts").write_text("codex\ndefault\n")
-    (seeded.harness / ".stamp").write_text("0.4.2 0123456789abcdef\n")
-    harness.sync(seeded)
-    (seeded.harness / "contexts" / "lyceum.jsonc").unlink()
-    (seeded.harness / ".stamp").write_text("0.4.3 0123456789abcdef\n")
-
-    assert harness.sync(seeded).endswith(f"by the one of Crew {__version__}.")
-    assert (seeded.harness / "contexts" / "lyceum.jsonc").read_text() == read("contexts/lyceum.jsonc")
-    assert not (seeded.harness / "contexts" / "lyceum.jsonc.shipped").exists()
-    assert (seeded.harness / ".contexts").read_text() == "codex\ndefault\nlyceum\n"
-
-
-def test_a_copy_without_the_list_of_its_contexts_counts_default_and_lyceum_as_the_packages(seeded):
-    (seeded.harness / ".contexts").unlink()
-    assert harness.owned_contexts(seeded) == {"default", "lyceum"}
-    (seeded.harness / "contexts" / "lyceum.jsonc").write_text("{}")
-    (seeded.harness / ".stamp").write_text("0.4.2 0123456789abcdef\n")
-    harness.sync(seeded)
-    assert (seeded.harness / "contexts" / "lyceum.jsonc").read_text() == read("contexts/lyceum.jsonc")
-    assert (seeded.harness / ".contexts").read_text() == "default\nlyceum\n"
-
-
-def test_a_copy_without_the_list_keeps_a_context_of_the_users_that_a_newer_package_ships(seeded, monkeypatch):
-    """As if the package shipped `lyceum` first after the versions without the list."""
-    monkeypatch.setattr(harness, "PLACED_BEFORE_THE_LIST", frozenset({"default"}))
-    (seeded.harness / ".contexts").unlink()
-    (seeded.harness / "contexts" / "lyceum.jsonc").write_text("{}")
-    (seeded.harness / ".stamp").write_text("0.4.2 0123456789abcdef\n")
-    assert "ships a context lyceum too" in harness.sync(seeded)
-    assert (seeded.harness / "contexts" / "lyceum.jsonc").read_text() == "{}"

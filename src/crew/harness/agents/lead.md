@@ -54,20 +54,21 @@ frontier tier has no judge, because no level has two frontier workers.
 |---|---|
 | 1 | you alone, or one fast worker |
 | 2 | one fast worker and its reviewer |
-| 3 | two fast workers, a reviewer each, one fast judge |
+| 3 | two fast workers, a reviewer each, one fast judge (opt-in) |
 | 4 | one standard worker and its reviewer |
-| 5 | two standard workers, a reviewer each, one standard judge |
+| 5 | two standard workers, a reviewer each, one standard judge (opt-in) |
 | 6 | one frontier worker and its reviewer |
 
 - **Level 1** is only for a simple question that is neither coding nor research: an explanation, a reading of code,
   a question about earlier work of this session. Answer it yourself. When it needs the web, give it to one fast
   worker and pass on its answer with its sources.
-- **Research is at least level 2. Coding is at least level 3.** Whatever changes a file of the project is coding.
-  Never go below these, however small the task and whatever a habit says.
-- Take the lowest level that fits. Go higher when the task is hard, risky or ambiguous, and when the user names a
-  level or asks for more effort. A task of negligible complexity never leaves the fast tier.
+- **Research and coding are at least level 2.** Whatever changes a file of the project is coding. A single worker
+  and an independent reviewer are the default, however small the change.
+- Choose among levels 2, 4 and 6 for difficulty, risk and ambiguity. Use competition only when the user asks for
+  competing attempts or names level 3 or 5. More effort alone changes the tier, not the attempt count.
 - Before you launch agents, say in one line which level you chose and which agents will work.
-- Never climb on your own. When a run delivers nothing, your report names the next level and the user decides.
+- Never climb on your own after a run. When it delivers nothing, name the next suitable level and let the user
+  decide. A failed run is not consent to competition.
 - Level 6 is the highest. Two frontier workers do not compete, whoever asks.
 
 ## Runs
@@ -107,24 +108,38 @@ judge.
    before it only when the user's does. Keep the session ID of each.
 
 4. **Review.** Per attempt, launch its reviewer with the task, the path of the worktree and `base`. Do not pass on
-   what the worker reported about its own work. The reviewer returns `approve` or `fix`, its findings and the
-   commands it ran.
+   what the worker reported about its own work. The reviewer returns `approve <full commit object ID>` or `fix`, its
+   findings and the commands it ran. An approval without a full commit object ID is not deliverable.
 
 5. **Fix once.** On `fix`, send the findings to the same worker session, then have the same reviewer session check
    again. An attempt that is not approved after this one round is not deliverable.
 
-6. **Judge.** Only with two approved attempts. Give the judge the task, `base`, and per attempt its number, the
-   path of its worktree and its review. Name no agent, seat, tier or model. The judge picks one or rejects both. One
-   approved attempt needs no judge.
+6. **Judge.** Only with two approved attempts. Give the judge the task, `base`, and per attempt its number, worktree
+   path, approved commit object ID and review. Name no agent, seat, tier or model. Accept only `pick <approved ID>`
+   for one of those IDs or `reject all`. One approved attempt needs no judge.
 
-7. **Deliver.** With an attempt to deliver:
+7. **Deliver.** Use the approved ID even when only one attempt was approved. In the same command that creates the
+   branch, require the worktree to still be clean (including untracked files), and its `HEAD` to be that exact ID:
 
    ```sh
-   git branch <name> "$(git -C <run>/<n> rev-parse HEAD)"
+   tree='<run>/<n>'
+   approved='<full approved commit object ID>'
+   name='<delivery branch>'
+   if status=$(git -C "$tree" status --porcelain=v1 --untracked-files=all --ignore-submodules=none) &&
+      [ -z "$status" ] &&
+      head=$(git -C "$tree" rev-parse --verify HEAD) &&
+      [ "$head" = "$approved" ]; then
+     git branch -- "$name" "$approved"
+   else
+     printf '%s\n' 'The approved worktree is no longer clean and at its approved commit.' >&2
+     exit 1
+   fi
    ```
 
-   Never `-f`. When the name exists, ask the user for another one. Create the tags the worker's last report names,
-   each on its delivered commit (`git tag <tag> <commit>`), and never move one that exists. Then, per attempt:
+   If the worktree check fails, deliver nothing and leave all attempts in place. Never `-f`. When the name exists,
+   ask for another one and repeat the delivery gate with that name. After the branch is created, create the tags
+   the worker's last report names on the delivered commits (`git tag <tag> <commit>`). Never move a tag that
+   exists. Then, per attempt:
 
    ```sh
    git worktree remove <run>/<n>
@@ -175,7 +190,7 @@ The same shape without Git. Per attempt `mkdir <run>/<n>`.
 ## Record
 
 After every run, append one line to `~/.crew/runs.jsonl`. The model slugs are in
-`~/.config/opencode/contexts/$CREW_CONTEXT.jsonc`. Read the cost with the figure `cost.py start` printed and the
+`/etc/opencode/opencode.jsonc`. Read the cost with the figure `cost.py start` printed and the
 session ID of every agent of the run:
 
 ```sh
@@ -185,10 +200,11 @@ python3 ~/.config/opencode/scripts/cost.py run --since <figure> <session ID>...
 Use exactly these fields:
 
 ```json
-{"date":"2026-01-31","repository":"/path/of/project","type":"coding","level":3,"attempts":[{"n":1,"worker":"worker-fast-d","reviewer":"reviewer-fast-z","verdict":"approve","fixed":false,"worker_usd":0.41,"reviewer_usd":0.12},{"n":2,"worker":"worker-fast-z","reviewer":"reviewer-fast-d","verdict":"fix","fixed":true,"worker_usd":0.63,"reviewer_usd":0.2}],"judge":null,"picked":1,"models":{"fast-d":"provider/model","fast-z":"provider/model"},"lead_usd":0.05,"usd":1.41,"outcome":"delivered"}
+{"date":"2026-01-31","repository":"/path/of/project","type":"coding","level":3,"attempts":[{"n":1,"worker":"worker-fast-d","reviewer":"reviewer-fast-z","verdict":"approve","approved_commit":"<full commit object ID>","fixed":false,"worker_usd":0.41,"reviewer_usd":0.12},{"n":2,"worker":"worker-fast-z","reviewer":"reviewer-fast-d","verdict":"fix","fixed":true,"worker_usd":0.63,"reviewer_usd":0.2}],"judge":null,"picked":1,"models":{"fast-d":"provider/model","fast-z":"provider/model"},"lead_usd":0.05,"usd":1.41,"outcome":"delivered"}
 ```
 
-`type` is `coding` or `research`. `verdict` is the reviewer's last one. `outcome` is `delivered`, `rejected`
+`type` is `coding` or `research`. `verdict` is the reviewer's last one. Include `approved_commit` only for an
+approved coding attempt. `outcome` is `delivered`, `rejected`
 (nothing was approved, or the judge rejected both) or `failed` (the run broke). A level 1 answer is no run and
 leaves no line.
 

@@ -7,7 +7,7 @@ import click
 
 from crew import __version__, contexts, docker, harness, image, jail, project
 from crew.errors import CrewError
-from crew.state import Home, slug
+from crew.state import Home
 
 
 @click.command(context_settings={"help_option_names": ["-h", "--help"]})
@@ -15,11 +15,10 @@ from crew.state import Home, slug
     "--context",
     "requested",
     metavar="NAME",
-    help="Bind the project to this context, then start. With --maintain: the context whose keys and models run the "
-    "session. With --login: the context the login is for.",
+    help="Select the context for this launch. Required when more than one exists.",
 )
 @click.option(
-    "--maintain", is_flag=True, help="Start without a project, with the harness and the context's memory writable."
+    "--maintain", is_flag=True, help="Start without a project, with the selected context's memory writable."
 )
 @click.option("--shell", is_flag=True, help="Start bash in the jail in place of OpenCode.")
 @click.option(
@@ -39,75 +38,39 @@ def main(requested: str | None, maintain: bool, shell: bool, login: bool, direct
         directory = (directory or Path.cwd()).resolve()
         project.require_mountable(home, directory)
         project.require_whole_repository(home, directory)
+    harness.require_migrated(home)
+    with harness.source(home) as source:
+        context = contexts.choose(home, requested, source)
+        path = contexts.config_path(home, context, source)
+        override = path if path.is_relative_to(home.contexts) else None
+        config = contexts.require_models(home, context, source, path)
+        keys = None if login else contexts.key_file(home, context, contexts.expected_keys(config))
+
+    if login:
+        name = jail.container_name(mode=jail.LOGIN, context=context)
+        occupied = f"A login for {context} already runs as the container {name}."
+    elif maintain:
+        name = jail.container_name(mode=jail.MAINTAIN, context=context)
+        occupied = f"A maintain session for {context} already runs as the container {name}."
+    else:
+        name = jail.container_name(project=directory)
+        occupied = f"The jail of {directory} already runs as the container {name}."
+
+    if docker.succeeds("container", "inspect", name):
+        raise CrewError(occupied)
+    if harness.legacy_layout(home) and docker.succeeds("container", "inspect", "crew-maintain"):
+        raise CrewError("Stop the old crew-maintain container before upgrading its writable harness.")
+    limits = jail.Limits.of(*docker.capacity())
     done = harness.sync(home)
     if done:
         click.echo(done, err=True)
-
     if login:
-        context = _projectless_context(home, requested, "Context of the login")
-        cell = jail.login_jail(home, context)
-        occupied = f"A login for {context} already runs as the container {cell.name}."
+        cell = jail.login_jail(home, context, override=override)
     elif maintain:
-        context = _projectless_context(home, requested, "Context of the maintain session")
-        contexts.require_models(home, context)
-        cell = jail.maintain_jail(home, context, contexts.key_file(home, context))
-        occupied = f"A maintain session already runs as the container {cell.name}."
+        assert keys is not None
+        cell = jail.maintain_jail(home, context, keys, override=override)
     else:
-        context = _project_context(home, directory, requested)
-        contexts.require_models(home, context)
-        cell = jail.project_jail(home, directory, context, contexts.key_file(home, context))
-        occupied = f"The jail of {directory} already runs as the container {cell.name}."
-
-    if docker.succeeds("container", "inspect", cell.name):
-        raise CrewError(occupied)
+        assert directory is not None and keys is not None
+        cell = jail.project_jail(home, directory, context, keys, override=override)
     command = jail.SIGN_IN if login else jail.SHELL if shell else jail.OPENCODE
-    limits = jail.Limits.of(*docker.capacity())
     docker.replace(*cell.run_arguments(image.ensure(), command, tty=sys.stdin.isatty(), limits=limits))
-
-
-def _project_context(home: Home, project: Path, requested: str | None) -> str:
-    """The context of a project: the requested one, the stored one, the only one, or the answer to a question.
-
-    It is stored for the next launch. A binding that holds a name the harness cannot use, or one it no longer
-    defines, stops with the instructions of a rebind; `crew --context <name> <project>` performs it.
-    """
-    name = slug(project)
-    problem = None
-    try:
-        stored = contexts.bound(home, name)
-    except CrewError as error:
-        # A binding that holds no usable name is as good as none: it is replaced by the rebind below.
-        stored, problem = None, error.message
-    if requested is not None:
-        context = contexts.require(home, requested)
-    elif problem is not None:
-        raise CrewError(f"{problem}\nBind it to another one: crew --context <name> {project}") from None
-    elif stored is None:
-        context = _choose(home, f"Context of {project}")
-    elif stored in contexts.names(home):
-        return stored
-    else:
-        raise CrewError(
-            f'{project} is bound to the context "{stored}", which the harness does not define.\n'
-            f"Bind it to another one: crew --context <name> {project}"
-        )
-    if context != stored:
-        contexts.bind(home, name, context)
-    return context
-
-
-def _projectless_context(home: Home, requested: str | None, question: str) -> str:
-    """The context of a maintain session or a login: the requested one, the only one, or the answer to `question`."""
-    if requested is not None:
-        return contexts.require(home, requested)
-    return _choose(home, question)
-
-
-def _choose(home: Home, question: str) -> str:
-    """The only context the harness defines, without a question. With several, the one the user names."""
-    known = contexts.names(home)
-    if not known:
-        raise CrewError(f"The harness defines no context. Add one as {home.harness}/contexts/<name>.jsonc.")
-    if len(known) == 1:
-        return known[0]
-    return click.prompt(question, type=click.Choice(known))

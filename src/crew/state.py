@@ -35,8 +35,13 @@ class Home:
     def memory_root(self) -> Path:
         return self.root / "memory"
 
+    @property
+    def contexts(self) -> Path:
+        return self.root / "contexts"
+
     def context_config(self, context: str) -> Path:
-        return self.harness / "contexts" / f"{validate_context_name(context)}.jsonc"
+        """The host-only override of a context, in a directory mountable on its own."""
+        return self.contexts / validate_context_name(context) / "opencode.jsonc"
 
     def key_file(self, context: str) -> Path:
         return self.root / "keys" / f"{validate_context_name(context)}.env"
@@ -47,10 +52,6 @@ class Home:
     def system(self, context: str) -> Path:
         """The directory a jail sees as `/etc/opencode`."""
         return self.root / "system" / validate_context_name(context)
-
-    def binding(self, slug: str) -> Path:
-        """The file that names a project's context."""
-        return self.root / "projects" / slug
 
     def database(self, context: str) -> Path:
         """The directory of the context's OpenCode database: its sessions and its logins.

@@ -19,7 +19,7 @@ def no_git_settings_from_the_environment(monkeypatch):
 def home(tmp_path):
     """A Crew home with one context, `default`, that expects OPENROUTER_API_KEY."""
     home = Home(tmp_path / "crew-home")
-    contexts = home.harness / "contexts"
+    contexts = home.harness / "shipped-contexts"
     contexts.mkdir(parents=True)
     (contexts / "default.jsonc").write_text(
         """{
@@ -41,7 +41,8 @@ with open(state / "calls.jsonl", "a") as log:
 outputs = json.loads((state / "outputs.json").read_text())
 sys.stdout.write(next((text for prefix, text in outputs.items() if " ".join(args).startswith(prefix)), ""))
 exits = json.loads((state / "exits.json").read_text())
-prefix = next((prefix for prefix in exits if " ".join(args).startswith(prefix)), None)
+prefix = max((prefix for prefix in exits if " ".join(args).startswith(prefix)),
+             key=len, default=None)
 code = exits.get(prefix, 0)
 if isinstance(code, list):
     code, rest = code[0], code[1:]

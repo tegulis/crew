@@ -5,6 +5,7 @@ import subprocess
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from crew import harness
 from crew.errors import CrewError
 from crew.state import Home, slug
 
@@ -12,6 +13,7 @@ JAIL_HOME = "/home/crew"
 HARNESS = f"{JAIL_HOME}/.config/opencode"
 MEMORY = f"{JAIL_HOME}/.crew"
 SYSTEM_CONFIG = "/etc/opencode"
+USER_CONFIG = "/etc/crew-context"
 DATABASE = "/var/lib/opencode"
 """Where a jail sees the directory of its context's OpenCode database. Outside the home, Docker creates the mount
 point in the container, not in a home on the host."""
@@ -116,7 +118,7 @@ class Jail:
         return [*arguments, image, *command]
 
 
-def project_jail(home: Home, project: Path, context: str, key_file: Path) -> Jail:
+def project_jail(home: Home, project: Path, context: str, key_file: Path, *, override: Path | None = None) -> Jail:
     """The jail of a project, after creating what it mounts.
 
     `project` is a resolved path. The project and its worktrees are mounted at their host paths, so a worktree is
@@ -138,12 +140,10 @@ def project_jail(home: Home, project: Path, context: str, key_file: Path) -> Jai
     _prepare_jail_home(home.jail_home(context, name))
     _prepare_memory(home.memory(context))
     _prepare_database(home, context)
-    _link_system_config(home, context)
     mounts += [
         Mount(worktrees, str(worktrees)),
         Mount(home.jail_home(context, name), JAIL_HOME),
-        Mount(home.harness, HARNESS, readonly=True),
-        Mount(home.system(context), SYSTEM_CONFIG, readonly=True),
+        *_config_mounts(home, context, override),
         Mount(home.memory(context), MEMORY),
         Mount(home.database(context), DATABASE),
     ]
@@ -158,11 +158,11 @@ def project_jail(home: Home, project: Path, context: str, key_file: Path) -> Jai
         **git_env(project),
     }
     labels = {"crew.managed": "true", "crew.context": context, "crew.project": name}
-    return Jail(f"crew-{name}", str(project), key_file, mounts, env, labels)
+    return Jail(container_name(project=project), str(project), key_file, mounts, env, labels)
 
 
-def maintain_jail(home: Home, context: str, key_file: Path) -> Jail:
-    """The jail of `crew --maintain`: no project, the harness and the memory of the context writable.
+def maintain_jail(home: Home, context: str, key_file: Path, *, override: Path | None = None) -> Jail:
+    """The jail of `crew --maintain`: no project, read-only config, and writable context memory.
 
     The context decides the keys, the models and the home of the session. Its memory is mounted at
     `~/.crew/<context>/`, the path the prompts name, and no other context's memory is: it would reach the providers
@@ -174,20 +174,18 @@ def maintain_jail(home: Home, context: str, key_file: Path) -> Jail:
     (jail_home / Path(memory).relative_to(JAIL_HOME)).mkdir(exist_ok=True)
     _prepare_memory(home.memory(context))
     _prepare_database(home, context)
-    _link_system_config(home, context)
     mounts = [
         Mount(jail_home, JAIL_HOME),
-        Mount(home.harness, HARNESS),
-        Mount(home.system(context), SYSTEM_CONFIG, readonly=True),
+        *_config_mounts(home, context, override),
         Mount(home.memory(context), memory),
         Mount(home.database(context), DATABASE),
     ]
     env = {"CREW_CONTEXT": context, "CREW_AGENT": MAINTAIN, **_opencode_env(), **_tokensave_env()}
     labels = {"crew.managed": "true", "crew.context": context, "crew.mode": MAINTAIN}
-    return Jail(f"crew-{MAINTAIN}", MEMORY, key_file, mounts, env, labels)
+    return Jail(container_name(mode=MAINTAIN, context=context), MEMORY, key_file, mounts, env, labels)
 
 
-def login_jail(home: Home, context: str) -> Jail:
+def login_jail(home: Home, context: str, *, override: Path | None = None) -> Jail:
     """The jail of `crew --login`: OpenCode's login, which it keeps in the context's database.
 
     It mounts no project, no memory, no home and no key file: what OpenCode leaves in the home goes with the
@@ -195,15 +193,18 @@ def login_jail(home: Home, context: str) -> Jail:
     that only the context declares.
     """
     _prepare_database(home, context)
-    _link_system_config(home, context)
     mounts = [
-        Mount(home.harness, HARNESS, readonly=True),
-        Mount(home.system(context), SYSTEM_CONFIG, readonly=True),
+        *_config_mounts(home, context, override),
         Mount(home.database(context), DATABASE),
     ]
     env = {"CREW_CONTEXT": context, **_opencode_env()}
     labels = {"crew.managed": "true", "crew.context": context, "crew.mode": LOGIN}
-    return Jail(f"crew-{LOGIN}-{context}", JAIL_HOME, None, mounts, env, labels)
+    return Jail(container_name(mode=LOGIN, context=context), JAIL_HOME, None, mounts, env, labels)
+
+
+def container_name(*, project: Path | None = None, mode: str = "", context: str = "") -> str:
+    """The project owns its container name across contexts; projectless modes name the context."""
+    return f"crew-{slug(project)}" if project is not None else f"crew-{mode}-{context}"
 
 
 def hidden_worktree_records(git: Path, mounted: tuple[Path, ...]) -> list[Path]:
@@ -328,19 +329,23 @@ def _prepare_memory(memory: Path) -> None:
         (memory / name).touch()
 
 
-def _link_system_config(home: Home, context: str) -> None:
-    """Fills `system/<context>/`, OpenCode's system config in the jail, with links into the harness mount.
+def _config_mounts(home: Home, context: str, override: Path | None) -> list[Mount]:
+    """Mount the shared harness and only the selected host override, if any, read-only.
 
     `opencode.json` is the harness's config and `agents` its agents, which the system layer ranks above the global
-    one. `opencode.jsonc` is the context's config, and OpenCode ranks it above `opencode.json`. The links dangle on
-    the host and resolve in the jail. A replaced file is then seen by running jails, which a bind mount of a single
-    file would not allow.
+    one. `opencode.jsonc` links to the context. Keep separate link directories so selecting an override later
+    doesn't redirect a running jail to a mount it lacks. Directory mounts let running jails see file replacements.
     """
-    directory = home.system(context)
+    directory = home.system(context) / ("user" if override is not None else "shipped")
     directory.mkdir(parents=True, exist_ok=True)
+    target_config = (
+        f"{USER_CONFIG}/opencode.jsonc"
+        if override is not None
+        else f"{HARNESS}/{harness.SHIPPED}/{context}.jsonc"
+    )
     links = {
         "opencode.json": f"{HARNESS}/opencode.jsonc",
-        "opencode.jsonc": f"{HARNESS}/contexts/{context}.jsonc",
+        "opencode.jsonc": target_config,
         "agents": f"{HARNESS}/agents",
     }
     for name, target in links.items():
@@ -348,3 +353,7 @@ def _link_system_config(home: Home, context: str) -> None:
         if not (link.is_symlink() and os.readlink(link) == target):
             link.unlink(missing_ok=True)
             link.symlink_to(target)
+    mounts = [Mount(home.harness, HARNESS, readonly=True), Mount(directory, SYSTEM_CONFIG, readonly=True)]
+    if override is not None:
+        mounts.append(Mount(override.parent, USER_CONFIG, readonly=True))
+    return mounts

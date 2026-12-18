@@ -1,6 +1,7 @@
 # Crew
 
-A team of AI developers running in a Docker jail: a lead chooses effort, workers from different labs compete, another lab reviews each, a judge from a lab that took no part picks.
+A team of AI developers running in a Docker jail. A lead assigns a worker and an independent reviewer. When you
+ask for competing attempts, a judge picks among the approved ones.
 
 [SPEC.md](SPEC.md) holds the design and its decisions, [PLAN.md](PLAN.md) what is built next and what is left for
 later. [AGENTS.md](AGENTS.md) holds the rules for agents that work on this repository.
@@ -16,18 +17,16 @@ uv tool install .
 ## Use
 
 ```sh
-crew ~/code/shop                      # the jail of a project, with OpenCode and `lead`
-crew --context company ~/code/shop    # bind the project to another context, then start
-crew --shell ~/code/shop              # bash in the same jail
-crew --maintain                       # write a context, try a prompt change, tidy memory
-crew --login --context codex          # sign in to a provider that takes a login, once per context
+crew --context default ~/code/shop    # OpenCode and lead in the project's jail
+crew --context default --shell ~/code/shop
+crew --context company --maintain      # tidy the company's memory, without a project
+crew --context codex --login           # sign in once for this context
 ```
 
-The first run copies the harness to `~/.crew/shared/opencode/`, binds the project to a context and stops with
-instructions for the key file. It asks for the context only when several exist. The package ships `default`, whose key
-file is `~/.crew/keys/default.env` with `OPENROUTER_API_KEY`, `lyceum`, whose key file is `~/.crew/keys/lyceum.env`
-with `LYCEUM_API_KEY`, and `codex`, whose key file `~/.crew/keys/codex.env` is empty. The next run builds the image,
-once per version of Crew, and starts the jail.
+All launch modes require `--context` when more than one exists. Crew ships `default` (key `OPENROUTER_API_KEY`),
+`lyceum` (key `LYCEUM_API_KEY`) and `codex` (login). Put the key in `~/.crew/keys/<name>.env`, mode 600, as
+`NAME=value`. The `codex` file may be empty; `--login` does not use it. After preflight succeeds, Crew syncs the
+harness and builds the image if needed.
 
 `default` sends requests only to OpenRouter's zero-data-retention endpoints, the cheapest first, and none to Google
 Vertex or OpenAI, which have Safety Retention endpoints: those may keep prompts to prevent abuse. Set "ZDR only" in
@@ -43,21 +42,27 @@ A project is the top of a checkout with a `.git` directory, or a directory in no
 subdirectory, a linked worktree, a bare repository, `/`, a directory that holds your home or Crew's state, and one
 inside Crew's state.
 
-`lead` works in levels: it answers a simple question itself, gives research to a fast worker and a reviewer, and gives
-coding to two fast workers, their reviewers and a judge. Name a level or ask for more effort to go higher.
+`lead` answers simple questions itself. Coding and research start with one worker and a reviewer. Ask for competing
+attempts or name level 3 or 5 to add a second attempt and a judge.
 
 OpenCode takes no configuration from a repository, so its `opencode.json` and `.opencode/` have no effect in the jail.
 Its root `AGENTS.md` is loaded.
 
-The package owns the harness: a launch after an upgrade replaces the copy in `~/.crew/shared/opencode/`, edits
-included. A context of your own starts as a copy of a shipped one (`contexts/default.jsonc`,
-`contexts/lyceum.jsonc` or `contexts/codex.jsonc`) under another name and stays, also when a later version ships a
-context of that name (SPEC.md §4); it holds the providers, the provider policy, a default model and a model per agent,
-with its reasoning level. A provider may leave out `env` and take a login, as `codex` does: the key file is still
-required, and the login is kept in the context's OpenCode database, which the context's jails share with their
-sessions (SPEC.md §3).
+The package replaces the read-only harness in `~/.crew/shared/opencode/` on upgrade. To make a user context, copy
+one of its `shipped-contexts/*.jsonc` files to `~/.crew/contexts/<name>/opencode.jsonc` and edit it on the host. Use
+a regular file, not a symbolic link. Your file takes precedence over a shipped config of the same name and uses
+the same keys, login and memory. Use another name for a separate account. `--maintain` can propose config changes.
 
-`CREW_HOME` puts all state somewhere else than `~/.crew`, so two versions of Crew can run side by side.
+`CREW_HOME` replaces `~/.crew` in these paths.
+
+### Upgrade from Crew 1 or 2
+
+Stop old jails before upgrading. An unmodified shipped context from a release needs no move. For each legacy file
+Crew flags in `~/.crew/shared/opencode/contexts/<name>.jsonc`, move it to `~/.crew/contexts/<name>/opencode.jsonc` on
+the host, keeping the name to preserve keys, login, home and memory. Create the destination directory and don't
+overwrite an existing config: compare the files, keep the intended one there, and archive the other outside the
+harness. If you intend to use a shipped config instead, archive the legacy override outside the harness. Crew
+doesn't read old project bindings; select a context on each launch.
 
 ## Development
 

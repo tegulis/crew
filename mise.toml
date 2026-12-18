@@ -24,9 +24,9 @@ from crew import jsonc
 for path in [
     "src/crew/harness/cli.json",
     "src/crew/harness/opencode.jsonc",
-    "src/crew/harness/contexts/default.jsonc",
-    "src/crew/harness/contexts/lyceum.jsonc",
-    "src/crew/harness/contexts/codex.jsonc",
+    "src/crew/harness/shipped-contexts/default.jsonc",
+    "src/crew/harness/shipped-contexts/lyceum.jsonc",
+    "src/crew/harness/shipped-contexts/codex.jsonc",
 ]:
     jsonc.loads(Path(path).read_text())
 PYTHON

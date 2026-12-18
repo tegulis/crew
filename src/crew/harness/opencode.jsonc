@@ -127,7 +127,7 @@
     }
   },
 
-  // Every subagent, without a model: the context gives one to each (contexts/<context>.jsonc).
+  // Every subagent, without a model: the context gives one to each (/etc/opencode/opencode.jsonc).
   // `lead` and `maintain` are the files in agents/.
   // A name is <role>-<tier>-<seat>. The seat is a letter: within a tier the three letters hold three distinct
   // models, and the vendor behind a letter changes with the tier. The frontier tier has no judge: no level has
