@@ -349,10 +349,11 @@ def _prepare_settings(home: Home, context: str, jail_home: Path) -> None:
     OpenCode saves `cli.json` by renaming a new file over it in its global config directory, which must therefore be
     writable, and which is also its global config layer. Each jail has one in its home, with a link to every entry
     of the harness. The newest `cli.json` of the context's homes and of its store becomes the store and this jail's,
-    without `plugins`: that key loads code, so it stays in its home. A `cli.json` with a modification time after
-    the launch counts for nothing, so no jail wins over the saves that come after it; when nothing else counts, the
-    store's settings stay. The jail of `jail_home` does not run; the others of the context may, so their files are
-    read without following a link.
+    without `plugins`: that key loads code, so it stays in its home. A key of the harness's `cli.json` that the
+    settings lack is added: a default the harness adds reaches every context, one it changes does not. A `cli.json`
+    with a modification time after the launch counts for nothing, so no jail wins over the saves that come after
+    it; when nothing else counts, the store's settings stay. The jail of `jail_home` does not run; the others of the
+    context may, so their files are read without following a link.
     """
     config = jail_home / ".config"
     private = config / Path(SETTINGS).name
@@ -384,12 +385,14 @@ def _prepare_settings(home: Home, context: str, jail_home: Path) -> None:
     if newest is None and stored is not None:
         # The clock went back: the store's settings stay, as of now.
         newest = _Settings(launch, stored.values)
+    defaults = _read_settings(home.harness, CLI_SETTINGS)
     if newest is None:
-        newest = _read_settings(home.harness, CLI_SETTINGS)
-        if newest is None:
+        if defaults is None:
             return
-        newest = _Settings(launch, newest.values)
+        newest = _Settings(launch, defaults.values)
     shared = {key: value for key, value in newest.values.items() if key != "plugins"}
+    if defaults is not None:
+        shared = _with_defaults(shared, {key: value for key, value in defaults.values.items() if key != "plugins"})
     if stored is None or stored.values != shared or stored.mtime != newest.mtime:
         store.mkdir(mode=0o700, parents=True, exist_ok=True)
         _write_settings(store / CLI_SETTINGS, shared, newest.mtime)
@@ -398,6 +401,17 @@ def _prepare_settings(home: Home, context: str, jail_home: Path) -> None:
     wanted = {**shared, "plugins": own.values["plugins"]} if own is not None and "plugins" in own.values else shared
     if own is None or own.values != wanted or own.mtime != newest.mtime:
         _write_settings(own_file, wanted, newest.mtime)
+
+
+def _with_defaults(own: dict, defaults: dict) -> dict:
+    """`own` with each key of `defaults` it lacks, nested objects filled the same way. A value of `own` wins."""
+    merged = dict(own)
+    for key, value in defaults.items():
+        if key not in merged:
+            merged[key] = value
+        elif isinstance(merged[key], dict) and isinstance(value, dict):
+            merged[key] = _with_defaults(merged[key], value)
+    return merged
 
 
 def _link_harness(home: Home, private: Path) -> None:

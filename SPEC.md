@@ -118,9 +118,10 @@ JAIL (one per project; user `crew` with host uid)
   to each entry of the harness, which keeps the global layer of `~/.config/opencode`. At each launch the newest
   `cli.json` of the context's homes and of `settings/<context>` becomes the store and the new jail's, without
   `plugins` (TUI plugins and their switches), which stays in its home; a context without settings starts with the
-  harness's `cli.json`. A file modified after the launch counts for nothing (when nothing else counts, the store
-  stays), and a running jail keeps its settings until its next launch. The login jail has no home and keeps the
-  harness as its global config.
+  harness's `cli.json`, and a key of it that the settings lack is added: a default the harness adds reaches every
+  context, one it changes reaches none that has the key. A file modified after the launch counts for nothing (when
+  nothing else counts, the store stays), and a running jail keeps its settings until its next launch. The login
+  jail has no home and keeps the harness as its global config.
 - **MCP servers.** `mcp.use` policies of the harness allow TokenSave alone.
 - **Web search.** OpenCode asks the user to pick a search service at the first search, and a subagent cannot answer:
   the search fails. The harness sets `websearch.provider` to `random`, so a search goes to one of OpenCode's

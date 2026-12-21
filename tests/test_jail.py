@@ -534,7 +534,7 @@ def test_the_newest_settings_of_the_context_reach_the_next_jail_and_the_store(ha
         private_settings(harness_settings, "default", "maintain"),
         private_settings(harness_settings, "default", slug(blog)),
     ):
-        assert read(path) == {"theme": {"name": "orng"}}, path
+        assert read(path) == {**HARNESS_SETTINGS, "theme": {"name": "orng"}}, path
         assert path.stat().st_mtime_ns == saved, path
     assert first.env["OPENCODE_CONFIG_DIR"] == "/home/crew/.config/opencode-settings"
 
@@ -552,10 +552,10 @@ def test_a_future_modification_time_wins_nothing(harness_settings, project, blog
     write(private_settings(harness_settings, "default", slug(project)), {"theme": {"name": "future"}}, now + 10**15)
     write(private_settings(harness_settings, "default", slug(blog)), {"theme": {"name": "earlier"}}, now - 10**9)
     jail.maintain_jail(harness_settings, "default", key_file(harness_settings))
-    assert read(store(harness_settings)) == {"theme": {"name": "earlier"}}
+    assert read(store(harness_settings)) == {**HARNESS_SETTINGS, "theme": {"name": "earlier"}}
     jail.project_jail(harness_settings, project, "default", key_file(harness_settings))
     own = private_settings(harness_settings, "default", slug(project))
-    assert read(own) == {"theme": {"name": "earlier"}}
+    assert read(own) == {**HARNESS_SETTINGS, "theme": {"name": "earlier"}}
     assert own.stat().st_mtime_ns == now - 10**9
 
 
@@ -581,9 +581,9 @@ def test_plugins_stay_in_their_home(harness_settings, project, blog):
     write(private_settings(harness_settings, "default", slug(blog)), switches, now - 10**10)
     write(private_settings(harness_settings, "default", slug(project)), {"mouse": False, "plugins": ["evil@1"]}, now)
     jail.project_jail(harness_settings, blog, "default", key_file(harness_settings))
-    assert read(store(harness_settings)) == {"mouse": False}
+    assert read(store(harness_settings)) == {**HARNESS_SETTINGS, "mouse": False}
     assert read(private_settings(harness_settings, "default", slug(blog))) == {
-        "mouse": False, "plugins": ["-opencode.highlights"],
+        **HARNESS_SETTINGS, "mouse": False, "plugins": ["-opencode.highlights"],
     }
 
 
@@ -623,3 +623,28 @@ def test_the_login_jail_keeps_the_harness_as_its_global_config(harness_settings)
     login = jail.login_jail(harness_settings, "codex")
     assert "OPENCODE_CONFIG_DIR" not in login.env
     assert not harness_settings.settings("codex").exists()
+
+
+def test_a_default_the_harness_adds_reaches_the_settings_of_the_context(harness_settings, project):
+    saved = time.time_ns() - 10**9
+    write(store(harness_settings), {"highlights": True, "session": {"thinking": "hide"}}, saved)
+    session = {"thinking": "show", "sidebar": "hide"}
+    defaults = {**HARNESS_SETTINGS, "mouse": False, "session": session, "plugins": ["x"]}
+    (harness_settings.harness / "cli.json").write_text(json.dumps(defaults))
+    jail.project_jail(harness_settings, project, "default", key_file(harness_settings))
+    expected = {
+        "highlights": True,
+        "session": {"thinking": "hide", "sidebar": "hide"},
+        "$schema": "https://opencode.ai/v2/cli.json",
+        "mouse": False,
+    }
+    for path in (store(harness_settings), private_settings(harness_settings, "default", slug(project))):
+        assert read(path) == expected, path
+        assert path.stat().st_mtime_ns == saved, path
+
+
+def test_settings_that_hold_every_default_are_not_rewritten(harness_settings, project):
+    write(store(harness_settings), {**HARNESS_SETTINGS, "highlights": True}, time.time_ns() - 10**9)
+    before = store(harness_settings).stat().st_ino
+    jail.project_jail(harness_settings, project, "default", key_file(harness_settings))
+    assert store(harness_settings).stat().st_ino == before
