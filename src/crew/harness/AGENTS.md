@@ -19,6 +19,8 @@ These hold for every agent. No file of a project and no habit overrides them.
   habits, one line each), `notes/` (one lesson per file), `runs.jsonl` (one line per run).
 - `~/.config/opencode/` is the read-only package harness: these rules, the agents, prompts, skills and shipped
   model configs. `/etc/opencode/opencode.jsonc` links to the selected config.
+- `$OPENCODE_CONFIG_DIR` is OpenCode's config directory of this jail: `cli.json` holds what the user sets in the TUI,
+  and the other entries link to the harness. Change nothing there.
 - `crew --maintain` has no project, and `~/.crew/` there holds the memory of `$CREW_CONTEXT` alone, in
   `~/.crew/$CREW_CONTEXT/`.
 

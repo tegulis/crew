@@ -34,7 +34,9 @@ HOST
 ├─ ~/.crew/system/<context>/{user,shipped}/  links to harness and selected context config
 ├─ ~/.crew/memory/<context>/         preferences.md, notes/, runs.jsonl
 ├─ ~/.crew/db/<context>/             OpenCode's database of the context: sessions, logins (mode 700)
-├─ ~/.crew/homes/<context>/<slug>/   private home per context and project (snapshots, logs, caches, indexes)
+├─ ~/.crew/settings/<context>/       cli.json: the TUI's settings of the context (mode 700)
+├─ ~/.crew/homes/<context>/<slug>/   private home per context and project (snapshots, logs, caches, indexes,
+│                                    .config/opencode-settings/)
 ├─ ~/.crew/homes/<context>/maintain/ the home of the context's maintain jail
 └─ ~/.crew/wt/<slug>/                run directories: external worktrees, research answers
 
@@ -49,7 +51,7 @@ JAIL (one per project; user `crew` with host uid)
   /etc/crew-context         ← contexts/<context> (user only)      ro
   /home/crew/.crew          ← memory/<context>                    rw
   /var/lib/opencode         ← db/<context>                        rw
-  env: keys/<context>.env, CREW_PROJECT, CREW_WT_DIR, CREW_CONTEXT, CREW_AGENT, OPENCODE_DB,
+  env: keys/<context>.env, CREW_PROJECT, CREW_WT_DIR, CREW_CONTEXT, CREW_AGENT, OPENCODE_DB, OPENCODE_CONFIG_DIR,
        OPENCODE_DISABLE_FREE_MODELS, OPENCODE_DISABLE_PROJECT_CONFIG, TOKENSAVE_STATE_DIR, TOKENSAVE_USER_CONFIG_DIR,
        GIT_AUTHOR_NAME/EMAIL, GIT_COMMITTER_NAME/EMAIL, GIT_CONFIG_COUNT/KEY_<n>/VALUE_<n> (identity, gc settings)
 ```
@@ -110,6 +112,15 @@ JAIL (one per project; user `crew` with host uid)
   ranks highest, to the selected config in the harness or the separate read-only user context directory. Directory
   mounts let running jails see file replacements on their next session. Adding or removing an override changes
   which directory is mounted, so that change takes a fresh launch.
+- **TUI settings per context.** OpenCode's TUI saves what the user sets (theme, sidebar) in `cli.json` by renaming
+  a new file over it in its global config directory (§10.2), which must therefore be writable. So each project and
+  maintain jail has its own, `~/.config/opencode-settings` in its home, named by `OPENCODE_CONFIG_DIR`, with a link
+  to each entry of the harness, which keeps the global layer of `~/.config/opencode`. At each launch the newest
+  `cli.json` of the context's homes and of `settings/<context>` becomes the store and the new jail's, without
+  `plugins` (TUI plugins and their switches), which stays in its home; a context without settings starts with the
+  harness's `cli.json`. A file modified after the launch counts for nothing (when nothing else counts, the store
+  stays), and a running jail keeps its settings until its next launch. The login jail has no home and keeps the
+  harness as its global config.
 - **MCP servers.** `mcp.use` policies of the harness allow TokenSave alone.
 - **Web search.** OpenCode asks the user to pick a search service at the first search, and a subagent cannot answer:
   the search fails. The harness sets `websearch.provider` to `random`, so a search goes to one of OpenCode's
@@ -425,6 +436,10 @@ session's: each context is tidied in a session of its own.
   them.
 - **Review is not proof.** Models make correlated mistakes [R5] and favour their own output [R6]; different labs and
   hidden model names reduce this, they do not remove it.
+- **A jail's settings directory is config of its home.** OpenCode reads it as its global config, so what a jail
+  writes there (an `opencode.json` with a `plugin`, a `service.json` with `env`) acts in that project's later jails,
+  as `~/.agents/` and `~/.claude/` in the same home do. Only `cli.json` without `plugins` reaches other jails, read
+  by the launcher without following a link; the latest save of any jail of the context wins.
 - **Edits to the harness do not last.** A new version of Crew replaces them, also under running jails, which see the
   new harness with their next session.
 
@@ -467,6 +482,8 @@ session's: each context is tidied in a session of its own.
     directory to use.
 18. A worker tidies the commits it added without a question or a backup. `base` is an ancestor of the delivered
     branch unless the task asked to change that history, and no branch or tag from before the run has moved.
+19. A setting changed in the TUI, such as the sidebar, is saved, and the next jail of the context, of any project,
+    starts with it. A context without settings starts with the harness's `cli.json`.
 
 ## 10. Platform assumptions
 
@@ -476,13 +493,20 @@ source and host spikes. A live run has not confirmed them yet: [PLAN.md](PLAN.md
 1. **Subagents.** The `subagent` tool runs in the background and returns a `sessionID` at once: parallel launches
    work, and the same `sessionID` continues a child for the fix round. `external_directory` is allowed by default,
    so a child works in `$CREW_WT_DIR` without a prompt.
-2. **Config layering.** `/etc/opencode` outranks `~/.config/opencode`, and `opencode.jsonc` outranks the
+2. **Config layering.** `/etc/opencode` outranks the global config directory, and `opencode.jsonc` outranks the
    `opencode.json` beside it, for settings and for `policies`; agents in `/etc/opencode/agents` load.
    `OPENCODE_DISABLE_PROJECT_CONFIG` keeps a project's config out. `instructions` takes `~/…` and absolute paths and
-   skips a missing file. The TUI creates
-   `~/.config/opencode/cli.json` when it is missing, so the harness ships one. `opencode --standalone` gives each
-   jail its own server. Without it, `opencode` and its subcommands, such as `auth login`, start the background
-   service, which writes `~/.config/opencode/service.json` and fails on the read-only harness mount.
+   skips a missing file. The global config directory is `$OPENCODE_CONFIG_DIR`, else `~/.config/opencode`; the
+   variable replaces that layer (its `opencode.json(c)`, `AGENTS.md`, `agents/` and `skills/`), and links in it are
+   followed: agents, prompts and the config through links loaded, and `GET /api/skill?location[directory]=<project>`
+   with the server's basic auth listed a skill reached through a `skills` link, after a first request had answered
+   an empty list. The TUI keeps its settings in `cli.json` there and nowhere else (not in `/etc/opencode`), and
+   saves it by writing `cli.json.tmp` beside it and renaming it over the file; on a read-only directory the save
+   fails with "Failed to update CLI config".
+   `plugins` in `cli.json` holds TUI plugin packages, which the TUI installs and runs, and the switches of the
+   built-in ones. `opencode --standalone` gives each jail its own server. Without it, `opencode` and its
+   subcommands, such as `auth login`, start the background service, which writes `service.json` into the global
+   config directory: in the login jail that is the read-only harness, and the command fails.
 3. **Config syntax.** `agents`, `system`, ordered `permissions` (`action`, `resource`, `effect`), `disabled`,
    top-level `policies`, and `{file:…}`. A relative `{file:…}` resolves against the directory of the config file,
    which is `/etc/opencode` for a mounted context config: shared prompts are named from the home directory. An agent

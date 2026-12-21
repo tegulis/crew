@@ -60,6 +60,13 @@ class Home:
         """
         return self.root / "db" / validate_context_name(context)
 
+    def settings(self, context: str) -> Path:
+        """The directory of the context's TUI settings, `cli.json`, which the launcher brings into each new jail.
+
+        No jail mounts it.
+        """
+        return self.root / "settings" / validate_context_name(context)
+
     def jail_home(self, context: str, slug: str) -> Path:
         """The home of a project's jail in a context, or of the maintain jail when `slug` is "maintain".
 

@@ -1,11 +1,14 @@
 """What a jail mounts and exports, and the `docker run` that starts it. The layout is SPEC.md §3."""
 
+import json
 import os
+import stat
 import subprocess
+import time
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from crew import harness
+from crew import harness, jsonc
 from crew.errors import CrewError
 from crew.state import Home, slug
 
@@ -17,6 +20,13 @@ USER_CONFIG = "/etc/crew-context"
 DATABASE = "/var/lib/opencode"
 """Where a jail sees the directory of its context's OpenCode database. Outside the home, Docker creates the mount
 point in the container, not in a home on the host."""
+SETTINGS = f"{JAIL_HOME}/.config/opencode-settings"
+"""OpenCode's global config directory in a project or maintain jail, which `OPENCODE_CONFIG_DIR` names. It lies in
+the jail's home: what a jail writes there reaches no other jail. SPEC.md §3 says what it holds."""
+CLI_SETTINGS = "cli.json"
+"""The file of the TUI's settings, in OpenCode's global config directory."""
+SETTINGS_LIMIT = 2**20
+"""The launcher takes no larger `cli.json` from a jail's home."""
 MAINTAIN = "maintain"
 LOGIN = "login"
 
@@ -138,6 +148,7 @@ def project_jail(home: Home, project: Path, context: str, key_file: Path, *, ove
 
     worktrees.mkdir(parents=True, exist_ok=True)
     _prepare_jail_home(home.jail_home(context, name))
+    _prepare_settings(home, context, home.jail_home(context, name))
     _prepare_memory(home.memory(context))
     _prepare_database(home, context)
     mounts += [
@@ -154,6 +165,7 @@ def project_jail(home: Home, project: Path, context: str, key_file: Path, *, ove
         # The harness names the project's instructions with it.
         "CREW_PROJECT": str(project),
         **_opencode_env(),
+        "OPENCODE_CONFIG_DIR": SETTINGS,
         **_tokensave_env(),
         **git_env(project),
     }
@@ -171,6 +183,7 @@ def maintain_jail(home: Home, context: str, key_file: Path, *, override: Path | 
     memory = f"{MEMORY}/{context}"
     jail_home = home.jail_home(context, MAINTAIN)
     _prepare_jail_home(jail_home)
+    _prepare_settings(home, context, jail_home)
     (jail_home / Path(memory).relative_to(JAIL_HOME)).mkdir(exist_ok=True)
     _prepare_memory(home.memory(context))
     _prepare_database(home, context)
@@ -180,7 +193,13 @@ def maintain_jail(home: Home, context: str, key_file: Path, *, override: Path | 
         Mount(home.memory(context), memory),
         Mount(home.database(context), DATABASE),
     ]
-    env = {"CREW_CONTEXT": context, "CREW_AGENT": MAINTAIN, **_opencode_env(), **_tokensave_env()}
+    env = {
+        "CREW_CONTEXT": context,
+        "CREW_AGENT": MAINTAIN,
+        **_opencode_env(),
+        "OPENCODE_CONFIG_DIR": SETTINGS,
+        **_tokensave_env(),
+    }
     labels = {"crew.managed": "true", "crew.context": context, "crew.mode": MAINTAIN}
     return Jail(container_name(mode=MAINTAIN, context=context), MEMORY, key_file, mounts, env, labels)
 
@@ -190,7 +209,8 @@ def login_jail(home: Home, context: str, *, override: Path | None = None) -> Jai
 
     It mounts no project, no memory, no home and no key file: what OpenCode leaves in the home goes with the
     container. The harness and the context's config are mounted as in the other jails, so OpenCode knows a provider
-    that only the context declares.
+    that only the context declares. Without a home it has no settings directory, and its global config is the
+    read-only harness.
     """
     _prepare_database(home, context)
     mounts = [
@@ -313,6 +333,153 @@ def _prepare_jail_home(jail_home: Path) -> None:
     """Creates the home and the mount points inside it. Docker would create missing ones as root."""
     for target in (HARNESS, MEMORY, f"{JAIL_HOME}/.config/tokensave", f"{JAIL_HOME}/.local/state/tokensave"):
         (jail_home / Path(target).relative_to(JAIL_HOME)).mkdir(parents=True, exist_ok=True)
+
+
+@dataclass(frozen=True)
+class _Settings:
+    """A `cli.json` the launcher read: its modification time in nanoseconds and its object."""
+
+    mtime: int
+    values: dict
+
+
+def _prepare_settings(home: Home, context: str, jail_home: Path) -> None:
+    """Makes the settings directory of a jail's home: links to the harness and the context's newest `cli.json`.
+
+    OpenCode saves `cli.json` by renaming a new file over it in its global config directory, which must therefore be
+    writable, and which is also its global config layer. Each jail has one in its home, with a link to every entry
+    of the harness. The newest `cli.json` of the context's homes and of its store becomes the store and this jail's,
+    without `plugins`: that key loads code, so it stays in its home. A `cli.json` with a modification time after
+    the launch counts for nothing, so no jail wins over the saves that come after it; when nothing else counts, the
+    store's settings stay. The jail of `jail_home` does not run; the others of the context may, so their files are
+    read without following a link.
+    """
+    config = jail_home / ".config"
+    private = config / Path(SETTINGS).name
+    for directory in (config, private):
+        if directory.is_symlink() or (directory.exists() and not directory.is_dir()):
+            raise CrewError(
+                f"{directory} is a symbolic link or not a directory. OpenCode keeps its settings there, and the "
+                "launcher would write through it on the host.\nRemove it on the host and start again."
+            )
+    private.mkdir(exist_ok=True)
+    _link_harness(home, private)
+    own_file = private / CLI_SETTINGS
+    if not own_file.is_symlink() and own_file.exists() and not own_file.is_file():
+        raise CrewError(
+            f"{own_file} is not a file. A jail of this home made it where OpenCode keeps its settings.\n"
+            "Inspect it, remove it on the host and start again."
+        )
+
+    store = home.settings(context)
+    homes = jail_home.parent
+    inside = (".config", private.name, CLI_SETTINGS)
+    launch = time.time_ns()
+    stored = _read_settings(store, CLI_SETTINGS)
+    newest = stored if stored is not None and stored.mtime <= launch else None
+    for other in sorted(homes.iterdir()) if homes.is_dir() else []:
+        found = _read_settings(other, *inside)
+        if found is not None and found.mtime <= launch and (newest is None or found.mtime > newest.mtime):
+            newest = found
+    if newest is None and stored is not None:
+        # The clock went back: the store's settings stay, as of now.
+        newest = _Settings(launch, stored.values)
+    if newest is None:
+        newest = _read_settings(home.harness, CLI_SETTINGS)
+        if newest is None:
+            return
+        newest = _Settings(launch, newest.values)
+    shared = {key: value for key, value in newest.values.items() if key != "plugins"}
+    if stored is None or stored.values != shared or stored.mtime != newest.mtime:
+        store.mkdir(mode=0o700, parents=True, exist_ok=True)
+        _write_settings(store / CLI_SETTINGS, shared, newest.mtime)
+
+    own = _read_settings(jail_home, *inside)
+    wanted = {**shared, "plugins": own.values["plugins"]} if own is not None and "plugins" in own.values else shared
+    if own is None or own.values != wanted or own.mtime != newest.mtime:
+        _write_settings(own_file, wanted, newest.mtime)
+
+
+def _link_harness(home: Home, private: Path) -> None:
+    """Links each entry of the harness but `cli.json` and dot files into `private`, as `~/.config/opencode` holds
+    them, and removes the links to entries the harness no longer has."""
+    names = set()
+    if home.harness.is_dir():
+        names = {
+            entry.name for entry in home.harness.iterdir()
+            if not entry.name.startswith(".") and entry.name != CLI_SETTINGS
+        }
+    for entry in private.iterdir():
+        if entry.is_symlink() and entry.name not in names and os.readlink(entry).startswith(f"{HARNESS}/"):
+            entry.unlink()
+    for name in sorted(names):
+        link, target = private / name, f"{HARNESS}/{name}"
+        if link.is_symlink():
+            if os.readlink(link) == target:
+                continue
+            link.unlink()
+        elif link.exists():
+            raise CrewError(
+                f"{link} holds what a jail of this home wrote, where a link to the harness belongs.\n"
+                "Inspect it, remove it on the host and start again."
+            )
+        try:
+            link.symlink_to(target)
+        except FileExistsError:
+            if not (link.is_symlink() and os.readlink(link) == target):
+                raise
+
+
+def _read_settings(base: Path, *parts: str) -> _Settings | None:
+    """The object in the file `parts` below `base`, or None when it is missing, too large, no regular file or no
+    JSON object.
+
+    No link is followed below `base`: a jail may replace a directory or the file meanwhile.
+    """
+    directory = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
+    opened = []
+    try:
+        opened.append(os.open(base, directory))
+        for part in parts[:-1]:
+            opened.append(os.open(part, directory, dir_fd=opened[-1]))
+        opened.append(os.open(parts[-1], os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=opened[-1]))
+        status = os.fstat(opened[-1])
+        if not stat.S_ISREG(status.st_mode):
+            return None
+        data = b""
+        while len(data) <= SETTINGS_LIMIT:
+            chunk = os.read(opened[-1], SETTINGS_LIMIT + 1 - len(data))
+            if not chunk:
+                break
+            data += chunk
+        if len(data) > SETTINGS_LIMIT:
+            return None
+        values = jsonc.loads(data.decode("utf-8"))
+    except (OSError, ValueError, RecursionError):
+        return None
+    finally:
+        for descriptor in opened:
+            os.close(descriptor)
+    return _Settings(status.st_mtime_ns, values) if isinstance(values, dict) else None
+
+
+def _write_settings(target: Path, values: dict, mtime: int) -> None:
+    """Replaces `target` with `values` as JSON, mode 0600, modified at `mtime`.
+
+    The new file is created beside it without following a link, and the rename replaces a link at `target`, never
+    what it points to.
+    """
+    temporary = target.with_name(f"{target.name}.crew-{os.getpid()}.tmp")
+    temporary.unlink(missing_ok=True)
+    descriptor = os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
+    try:
+        with os.fdopen(descriptor, "w", encoding="utf-8") as stream:
+            stream.write(json.dumps(values, indent=2, ensure_ascii=False) + "\n")
+        os.utime(temporary, ns=(mtime, mtime))
+        os.replace(temporary, target)
+    except BaseException:
+        temporary.unlink(missing_ok=True)
+        raise
 
 
 def _prepare_database(home: Home, context: str) -> None:

@@ -53,6 +53,10 @@ one of its `shipped-contexts/*.jsonc` files to `~/.crew/contexts/<name>/opencode
 a regular file, not a symbolic link. Your file takes precedence over a shipped config of the same name and uses
 the same keys, login and memory. Use another name for a separate account. `--maintain` can propose config changes.
 
+What you set in OpenCode's TUI, such as the theme or the sidebar, is kept per context in
+`~/.crew/settings/<name>/cli.json` and reaches each jail of the context you start afterwards. TUI plugins and
+their switches stay with the project.
+
 `CREW_HOME` replaces `~/.crew` in these paths.
 
 ### Upgrade from Crew 1 or 2

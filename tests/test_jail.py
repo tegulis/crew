@@ -1,5 +1,7 @@
+import json
 import os
 import subprocess
+import time
 from pathlib import Path
 
 import pytest
@@ -135,6 +137,7 @@ def test_the_environment_names_context_agent_and_worktrees(home, project):
         "OPENCODE_DISABLE_FREE_MODELS": "1",
         "OPENCODE_DISABLE_PROJECT_CONFIG": "1",
         "OPENCODE_DB": "/var/lib/opencode/opencode.db",
+        "OPENCODE_CONFIG_DIR": "/home/crew/.config/opencode-settings",
         "TOKENSAVE_STATE_DIR": "/home/crew/.local/state/tokensave",
         "TOKENSAVE_USER_CONFIG_DIR": "/home/crew/.config/tokensave",
         **GIT_SETTINGS_ENV,
@@ -299,6 +302,7 @@ def test_the_maintain_jail_mounts_only_its_context_memory_and_has_a_read_only_ha
         "OPENCODE_DISABLE_FREE_MODELS": "1",
         "OPENCODE_DISABLE_PROJECT_CONFIG": "1",
         "OPENCODE_DB": "/var/lib/opencode/opencode.db",
+        "OPENCODE_CONFIG_DIR": "/home/crew/.config/opencode-settings",
         "TOKENSAVE_STATE_DIR": "/home/crew/.local/state/tokensave",
         "TOKENSAVE_USER_CONFIG_DIR": "/home/crew/.config/tokensave",
     }
@@ -420,3 +424,202 @@ def test_a_jail_without_a_key_file_gets_no_env_file(home):
     arguments = login.run_arguments("crew:1.0.0", jail.SIGN_IN, tty=True, limits=Limits(1, 2**30))
     assert "--env-file" not in arguments
     assert arguments[-5:] == ["crew:1.0.0", "opencode", "auth", "login", "--standalone"]
+
+
+HARNESS_SETTINGS = {"$schema": "https://opencode.ai/v2/cli.json", "highlights": False}
+
+
+def private_settings(home, context: str, name: str) -> Path:
+    """The `cli.json` that OpenCode reads and saves in the jail of `name`, a project's slug or "maintain"."""
+    return home.jail_home(context, name) / ".config/opencode-settings/cli.json"
+
+
+def store(home, context: str = "default") -> Path:
+    return home.settings(context) / "cli.json"
+
+
+def read(path: Path) -> dict:
+    return json.loads(path.read_text())
+
+
+def write(path: Path, values: dict, mtime: int) -> None:
+    """Writes settings as a jail's TUI would, modified at `mtime` (nanoseconds)."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(values))
+    os.utime(path, ns=(mtime, mtime))
+
+
+@pytest.fixture
+def harness_settings(home):
+    (home.harness / "cli.json").write_text(json.dumps(HARNESS_SETTINGS))
+    return home
+
+
+@pytest.fixture
+def blog(tmp_path, git_config):
+    blog = tmp_path / "code" / "blog"
+    blog.mkdir(parents=True)
+    return blog
+
+
+def test_the_settings_directory_links_every_entry_of_the_harness_but_its_settings(harness_settings, project):
+    (harness_settings.harness / "AGENTS.md").write_text("rules\n")
+    (harness_settings.harness / "agents").mkdir()
+    (harness_settings.harness / ".stamp").write_text("3.2.0 0123\n")
+    jail.project_jail(harness_settings, project, "default", key_file(harness_settings))
+    directory = private_settings(harness_settings, "default", slug(project)).parent
+    links = {entry.name: os.readlink(entry) for entry in directory.iterdir() if entry.is_symlink()}
+    assert links == {
+        "AGENTS.md": "/home/crew/.config/opencode/AGENTS.md",
+        "agents": "/home/crew/.config/opencode/agents",
+        "shipped-contexts": "/home/crew/.config/opencode/shipped-contexts",
+    }
+    assert sorted(path.name for path in directory.iterdir()) == ["AGENTS.md", "agents", "cli.json", "shipped-contexts"]
+
+
+def test_a_wrong_link_is_replaced_and_one_to_a_dropped_entry_removed(home, project):
+    directory = private_settings(home, "default", slug(project)).parent
+    directory.mkdir(parents=True)
+    (directory / "shipped-contexts").symlink_to("/tmp")
+    (directory / "prompts").symlink_to("/home/crew/.config/opencode/prompts")
+    jail.project_jail(home, project, "default", key_file(home))
+    assert os.readlink(directory / "shipped-contexts") == "/home/crew/.config/opencode/shipped-contexts"
+    assert not (directory / "prompts").is_symlink()
+
+
+def test_a_file_in_place_of_a_link_stops_the_launch_and_is_kept(home, project):
+    directory = private_settings(home, "default", slug(project)).parent
+    (directory / "shipped-contexts").mkdir(parents=True)
+    (directory / "shipped-contexts" / "default.jsonc").write_text("{}")
+    with pytest.raises(CrewError, match="shipped-contexts"):
+        jail.project_jail(home, project, "default", key_file(home))
+    assert (directory / "shipped-contexts" / "default.jsonc").read_text() == "{}"
+
+
+@pytest.mark.parametrize("linked", [".config", ".config/opencode-settings"])
+def test_a_linked_settings_directory_stops_the_launch_without_writing_through_it(home, project, tmp_path, linked):
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    link = home.jail_home("default", slug(project)) / linked
+    link.parent.mkdir(parents=True, exist_ok=True)
+    link.symlink_to(outside)
+    with pytest.raises(CrewError, match="symbolic link"):
+        jail.project_jail(home, project, "default", key_file(home))
+    # The mount points of the home are made through a linked `.config` before the check; no settings are.
+    assert not any(path.name in ("opencode-settings", "cli.json") for path in outside.rglob("*"))
+
+
+def test_a_context_without_settings_starts_with_those_of_the_harness(harness_settings, project):
+    jail.project_jail(harness_settings, project, "default", key_file(harness_settings))
+    own = private_settings(harness_settings, "default", slug(project))
+    assert read(store(harness_settings)) == read(own) == HARNESS_SETTINGS
+    assert own.stat().st_mode & 0o777 == 0o600
+    assert harness_settings.settings("default").stat().st_mode & 0o777 == 0o700
+
+
+def test_a_harness_without_settings_leaves_the_jail_without(home, project):
+    jail.project_jail(home, project, "default", key_file(home))
+    assert not store(home).exists()
+    assert not private_settings(home, "default", slug(project)).exists()
+
+
+def test_the_newest_settings_of_the_context_reach_the_next_jail_and_the_store(harness_settings, project, blog):
+    first = jail.project_jail(harness_settings, project, "default", key_file(harness_settings))
+    saved = time.time_ns()
+    write(private_settings(harness_settings, "default", slug(project)), {"theme": {"name": "orng"}}, saved)
+    jail.maintain_jail(harness_settings, "default", key_file(harness_settings))
+    jail.project_jail(harness_settings, blog, "default", key_file(harness_settings))
+    for path in (
+        store(harness_settings),
+        private_settings(harness_settings, "default", "maintain"),
+        private_settings(harness_settings, "default", slug(blog)),
+    ):
+        assert read(path) == {"theme": {"name": "orng"}}, path
+        assert path.stat().st_mtime_ns == saved, path
+    assert first.env["OPENCODE_CONFIG_DIR"] == "/home/crew/.config/opencode-settings"
+
+
+def test_settings_of_the_context_are_kept_across_launches(harness_settings, project):
+    jail.project_jail(harness_settings, project, "default", key_file(harness_settings))
+    own = private_settings(harness_settings, "default", slug(project))
+    before = (own.stat().st_ino, own.stat().st_mtime_ns, store(harness_settings).stat().st_ino)
+    jail.project_jail(harness_settings, project, "default", key_file(harness_settings))
+    assert (own.stat().st_ino, own.stat().st_mtime_ns, store(harness_settings).stat().st_ino) == before
+
+
+def test_a_future_modification_time_wins_nothing(harness_settings, project, blog):
+    now = time.time_ns()
+    write(private_settings(harness_settings, "default", slug(project)), {"theme": {"name": "future"}}, now + 10**15)
+    write(private_settings(harness_settings, "default", slug(blog)), {"theme": {"name": "earlier"}}, now - 10**9)
+    jail.maintain_jail(harness_settings, "default", key_file(harness_settings))
+    assert read(store(harness_settings)) == {"theme": {"name": "earlier"}}
+    jail.project_jail(harness_settings, project, "default", key_file(harness_settings))
+    own = private_settings(harness_settings, "default", slug(project))
+    assert read(own) == {"theme": {"name": "earlier"}}
+    assert own.stat().st_mtime_ns == now - 10**9
+
+
+def test_the_store_stays_when_the_clock_went_back(harness_settings, project):
+    write(store(harness_settings), {"theme": {"name": "mine"}}, time.time_ns() + 3600 * 10**9)
+    jail.project_jail(harness_settings, project, "default", key_file(harness_settings))
+    own = private_settings(harness_settings, "default", slug(project))
+    assert read(store(harness_settings))["theme"] == read(own)["theme"] == {"name": "mine"}
+    assert store(harness_settings).stat().st_mtime_ns <= time.time_ns()
+
+
+def test_a_directory_in_place_of_the_settings_stops_the_launch_and_is_kept(harness_settings, project):
+    own = private_settings(harness_settings, "default", slug(project))
+    (own / "planted").mkdir(parents=True)
+    with pytest.raises(CrewError, match="is not a file"):
+        jail.project_jail(harness_settings, project, "default", key_file(harness_settings))
+    assert (own / "planted").is_dir()
+
+
+def test_plugins_stay_in_their_home(harness_settings, project, blog):
+    now = time.time_ns()
+    switches = {"plugins": ["-opencode.highlights"]}
+    write(private_settings(harness_settings, "default", slug(blog)), switches, now - 10**10)
+    write(private_settings(harness_settings, "default", slug(project)), {"mouse": False, "plugins": ["evil@1"]}, now)
+    jail.project_jail(harness_settings, blog, "default", key_file(harness_settings))
+    assert read(store(harness_settings)) == {"mouse": False}
+    assert read(private_settings(harness_settings, "default", slug(blog))) == {
+        "mouse": False, "plugins": ["-opencode.highlights"],
+    }
+
+
+@pytest.mark.parametrize("planted", ["file", "directory"])
+def test_a_link_in_another_home_is_not_followed(harness_settings, project, blog, tmp_path, planted):
+    secret = tmp_path / "host" / "cli.json"
+    write(secret, {"token": "host-secret"}, time.time_ns())
+    own = private_settings(harness_settings, "default", slug(project))
+    own.parent.mkdir(parents=True)
+    if planted == "file":
+        own.symlink_to(secret)
+    else:
+        own.parent.rmdir()
+        own.parent.symlink_to(secret.parent)
+    jail.project_jail(harness_settings, blog, "default", key_file(harness_settings))
+    for path in (store(harness_settings), private_settings(harness_settings, "default", slug(blog))):
+        assert "host-secret" not in path.read_text()
+
+
+@pytest.mark.parametrize("text", ["not json", "[1, 2]", "[" * 100000, '{"a": "' + "x" * 2**20 + '"}'])
+def test_settings_that_are_no_object_or_too_large_are_ignored(harness_settings, project, blog, text):
+    own = private_settings(harness_settings, "default", slug(project))
+    own.parent.mkdir(parents=True)
+    own.write_text(text)
+    jail.project_jail(harness_settings, blog, "default", key_file(harness_settings))
+    assert read(store(harness_settings)) == HARNESS_SETTINGS
+
+
+def test_no_settings_cross_to_another_context(harness_settings, project):
+    write(private_settings(harness_settings, "default", slug(project)), {"theme": {"name": "orng"}}, time.time_ns())
+    jail.project_jail(harness_settings, project, "company", harness_settings.key_file("company"))
+    assert read(private_settings(harness_settings, "company", slug(project))) == HARNESS_SETTINGS
+    assert read(store(harness_settings, "company")) == HARNESS_SETTINGS
+
+
+def test_the_login_jail_keeps_the_harness_as_its_global_config(harness_settings):
+    login = jail.login_jail(harness_settings, "codex")
+    assert "OPENCODE_CONFIG_DIR" not in login.env
+    assert not harness_settings.settings("codex").exists()

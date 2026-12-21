@@ -1,3 +1,4 @@
+import json
 import os
 import subprocess
 import sys
@@ -93,6 +94,22 @@ def test_a_project_with_keys_starts_opencode_in_its_jail(host):
     assert f"type=bind,source={host.home.harness},target=/home/crew/.config/opencode,readonly" in option(run, "--mount")
     assert run[-3:] == [f"crew:{__version__}", "opencode", "--standalone"]
     assert "secret" not in " ".join(run)
+
+
+def test_the_tui_settings_of_a_context_reach_the_next_jail_of_another_project(host, tmp_path):
+    host.add_keys()
+    packaged = json.loads(resources.files(harness).joinpath("cli.json").read_text())
+    assert host.crew("--context", "default", host.project).returncode == 0
+    assert "OPENCODE_CONFIG_DIR=/home/crew/.config/opencode-settings" in option(host.run_call(), "--env")
+    own = host.home.jail_home("default", host.slug) / ".config/opencode-settings/cli.json"
+    assert json.loads((host.home.settings("default") / "cli.json").read_text()) == packaged
+    assert json.loads(own.read_text()) == packaged
+    own.write_text(json.dumps({**packaged, "session": {"sidebar": "hide"}}))
+    blog = tmp_path / "code" / "blog"
+    blog.mkdir()
+    assert host.crew("--context", "default", blog).returncode == 0
+    theirs = host.home.jail_home("default", slug(blog)) / ".config/opencode-settings/cli.json"
+    assert json.loads(theirs.read_text())["session"] == {"sidebar": "hide"}
 
 
 def test_a_project_using_the_lyceum_context_starts_with_its_own_key_file(host):
