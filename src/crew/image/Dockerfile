@@ -66,8 +66,13 @@ RUN set -eux; \
     curl -fsSL "https://registry.npmjs.org/@opencode/cli-linux-${oc_arch}/-/cli-linux-${oc_arch}-${OPENCODE_VERSION}.tgz" \
         -o "${tmp_dir}/opencode.tgz"; \
     tar -xzf "${tmp_dir}/opencode.tgz" -C "${tmp_dir}"; \
-    install -m 0755 "${tmp_dir}/package/bin/opencode" /usr/local/bin/opencode; \
+    install -D -m 0755 "${tmp_dir}/package/bin/opencode" /usr/local/libexec/opencode; \
     rm -rf "${tmp_dir}"
+
+# `opencode` on the PATH is a wrapper that adds --standalone, so that the command works in a shell of the jail and in
+# the bash tool of an agent as it does when the launcher starts it.
+COPY opencode /usr/local/bin/opencode
+RUN chmod 0755 /usr/local/bin/opencode
 
 # The index of TokenSave stays in the jail's home, so it needs this version. The harness allows its read-only tools
 # by name (harness/opencode.jsonc): another version needs that list checked.

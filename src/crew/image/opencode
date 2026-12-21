@@ -1,0 +1,28 @@
+#!/bin/sh
+# Starts OpenCode with --standalone. Without it every subcommand starts OpenCode's background service, which writes
+# ~/.config/opencode/service.json and fails on the jail's read-only harness mount.
+# The flag is left out when the arguments have it already or ask only for help or the version. It goes at the end,
+# before a bare `--` that ends the options.
+real=/usr/local/libexec/opencode
+for arg in "$@"; do
+    case "$arg" in
+        --) break ;;
+        --standalone | --standalone=* | --help | -h | --version) exec "$real" "$@" ;;
+    esac
+done
+n=$#
+placed=
+while [ "$n" -gt 0 ]; do
+    arg="$1"
+    shift
+    n=$((n - 1))
+    if [ -z "$placed" ] && [ "$arg" = "--" ]; then
+        set -- "$@" --standalone
+        placed=1
+    fi
+    set -- "$@" "$arg"
+done
+if [ -z "$placed" ]; then
+    set -- "$@" --standalone
+fi
+exec "$real" "$@"

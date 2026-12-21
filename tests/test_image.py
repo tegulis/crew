@@ -1,4 +1,5 @@
 import os
+import subprocess
 from importlib import resources
 
 import pytest
@@ -104,3 +105,58 @@ def test_the_dockerfile_gives_the_user_the_host_ids_and_keeps_the_crew_name():
     assert 'groupmod -n crew "${existing_group}"' in dockerfile
     assert 'usermod -l crew -d /home/crew -m' in dockerfile
     assert "USER crew" in dockerfile
+
+
+WRAPPER = resources.files("crew.image").joinpath("opencode")
+
+
+@pytest.fixture
+def opencode(tmp_path):
+    """Runs the wrapper against a fake OpenCode that prints its arguments, one per line."""
+    real = tmp_path / "real"
+    real.write_text('#!/bin/sh\nprintf "%s\\n" "$@"\n')
+    real.chmod(0o755)
+    wrapper = tmp_path / "opencode"
+    wrapper.write_text(WRAPPER.read_text().replace("/usr/local/libexec/opencode", str(real)))
+
+    def run(*arguments):
+        result = subprocess.run(
+            ["sh", str(wrapper), *arguments],
+            env={"PATH": os.environ["PATH"]},
+            capture_output=True, text=True, check=True,
+        )
+        return result.stdout.splitlines()
+
+    return run
+
+
+def test_the_dockerfile_puts_the_wrapper_in_front_of_the_binary_of_opencode():
+    dockerfile = resources.files("crew.image").joinpath("Dockerfile").read_text()
+    assert '"${tmp_dir}/package/bin/opencode" /usr/local/libexec/opencode' in dockerfile
+    assert "COPY opencode /usr/local/bin/opencode\nRUN chmod 0755 /usr/local/bin/opencode" in dockerfile
+    assert WRAPPER.read_text().startswith("#!/bin/sh\n")
+    assert "/usr/local/libexec/opencode" in WRAPPER.read_text()
+
+
+@pytest.mark.parametrize("arguments, expected", [
+    ([], ["--standalone"]),
+    (["auth", "login"], ["auth", "login", "--standalone"]),
+    (["run", "fix it", "--model", "x"], ["run", "fix it", "--model", "x", "--standalone"]),
+    (["run", "--", "-v"], ["run", "--standalone", "--", "-v"]),
+    (["run", "-v"], ["run", "-v", "--standalone"]),
+])
+def test_the_wrapper_adds_standalone(opencode, arguments, expected):
+    assert opencode(*arguments) == expected
+
+
+@pytest.mark.parametrize("arguments", [
+    ["--standalone"],
+    ["auth", "login", "--standalone"],
+    ["--standalone", "auth", "login"],
+    ["serve", "--standalone=true"],
+    ["--version"],
+    ["auth", "--help"],
+    ["-h"],
+])
+def test_the_wrapper_keeps_arguments_that_have_the_flag_or_ask_for_help_or_the_version(opencode, arguments):
+    assert opencode(*arguments) == arguments

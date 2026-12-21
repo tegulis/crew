@@ -1,6 +1,6 @@
 [project]
 name = "crew"
-version = "3.3.0"
+version = "3.3.1"
 description = "Launcher for jailed multi-model agent teams"
 readme = "README.md"
 requires-python = ">=3.11"

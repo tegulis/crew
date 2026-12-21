@@ -509,7 +509,9 @@ source and host spikes. A live run has not confirmed them yet: [PLAN.md](PLAN.md
    `plugins` in `cli.json` holds TUI plugin packages, which the TUI installs and runs, and the switches of the
    built-in ones. `opencode --standalone` gives each jail its own server. Without it, `opencode` and its
    subcommands, such as `auth login`, start the background service, which writes `service.json` into the global
-   config directory: in the login jail that is the read-only harness, and the command fails.
+   config directory: in the login jail that is the read-only harness, and the command fails. The image therefore puts a
+   wrapper at `/usr/local/bin/opencode` that adds `--standalone` (at the end, before a bare `--`) unless the arguments
+   have it or ask for help or the version (`--help`, `-h`, `--version`); it covers `--shell` and the bash tool of agents.
 3. **Config syntax.** `agents`, `system`, ordered `permissions` (`action`, `resource`, `effect`), `disabled`,
    top-level `policies`, and `{file:…}`. A relative `{file:…}` resolves against the directory of the config file,
    which is `/etc/opencode` for a mounted context config: shared prompts are named from the home directory. An agent
