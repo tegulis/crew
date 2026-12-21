@@ -194,8 +194,10 @@ Python with Click, installed as the command `crew`. It needs Docker and Git on t
   automatic. The launcher neither prompts nor reads or updates project bindings. Names start with a letter or digit,
   hold only letters, digits, dots, underscores and dashes, and contain no `..`.
 - **Image.** One image, `crew:<version>`, built when missing: `debian:trixie-slim` with Git, Git LFS, `gh`, a pinned
-  OpenCode v2, a pinned TokenSave and a pinned `uv`, OpenJDK 21 (`java`, `javac`, `JAVA_HOME=/usr/lib/jvm/default-java`) and PostgreSQL 17 with `pg_config`, plus the
-  toolchains projects have needed so far. Git LFS takes
+  OpenCode v2, a pinned TokenSave and a pinned `uv`, OpenJDK 25 (`java`, `javac`,
+  `JAVA_HOME=/usr/lib/jvm/java-25`, a link to the JDK of the image's architecture) and PostgreSQL 17 with
+  `pg_config` and the `vector` (pgvector) and `pg_trgm` extensions, plus the toolchains projects have needed so far.
+  Git LFS takes
   its filter from the system config (`git lfs install --system`): it writes neither the read-only `.git/config` nor
   `.git/hooks`, and a worktree of an LFS repository gets the files, not their pointers. Objects missing from the
   project's `.git/lfs` are fetched from its remote, which needs network and credentials the jail may lack: when the

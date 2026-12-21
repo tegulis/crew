@@ -71,12 +71,16 @@ def test_the_dockerfile_pins_the_tools_of_the_jail():
     assert 'CMD ["bash"]' in dockerfile
 
 
-def test_the_dockerfile_installs_java_and_postgresql_with_their_paths_set():
+def test_the_dockerfile_installs_java_25_and_postgresql_with_pgvector_and_their_paths_set():
     dockerfile = resources.files("crew.image").joinpath("Dockerfile").read_text()
-    assert "    default-jdk-headless \\\n" in dockerfile
+    assert "    openjdk-25-jdk-headless \\\n" in dockerfile
     assert "    libpq-dev \\\n" in dockerfile
     assert "    postgresql \\\n" in dockerfile
-    assert "ENV JAVA_HOME=/usr/lib/jvm/default-java\n" in dockerfile
+    assert "    postgresql-17-pgvector \\\n" in dockerfile
+    assert "    default-jdk-headless \\\n" not in dockerfile
+    assert '/usr/lib/jvm/java-25-openjdk-$(dpkg --print-architecture)" /usr/lib/jvm/java-25' in dockerfile
+    assert "ENV JAVA_HOME=/usr/lib/jvm/java-25\n" in dockerfile
+    assert "ENV JAVA_HOME=/usr/lib/jvm/default-java" not in dockerfile
 
 
 def test_the_dockerfile_installs_git_lfs_with_its_filter_in_the_system_config():

@@ -10,9 +10,11 @@ ARG UV_VERSION=0.13.10
 
 ENV DEBIAN_FRONTEND=noninteractive
 
-# default-jdk-headless installs OpenJDK 21 and puts java and javac on the PATH through the alternatives system.
-# `/usr/lib/jvm/default-java` is a symlink that default-jre-headless creates to the JDK of the build's architecture.
-# libpq-dev provides `/usr/bin/pg_config`; the postgresql package brings the server of Debian trixie (17).
+# openjdk-25-jdk-headless installs OpenJDK 25 and puts java and javac on the PATH through the alternatives system.
+# Its home is `/usr/lib/jvm/java-25-openjdk-<arch>` (amd64 and arm64); the build links it as `/usr/lib/jvm/java-25`
+# for JAVA_HOME, because TARGETARCH is not set by a build without BuildKit.
+# libpq-dev provides `/usr/bin/pg_config`; the postgresql package brings the server of Debian trixie (17) with the
+# pg_trgm extension. postgresql-17-pgvector adds the vector extension; its 17 follows the major of that server.
 # Git LFS gets its filter from the system config. It writes neither the project's `.git/config` nor its
 # `.git/hooks`, which a jail mounts read-only, and works with or without LFS hooks there.
 RUN apt-get update && apt-get install -y --no-install-recommends \
@@ -21,7 +23,6 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     ca-certificates \
     cmake \
     curl \
-    default-jdk-headless \
     fd-find \
     file \
     gh \
@@ -33,9 +34,11 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     make \
     nodejs \
     npm \
+    openjdk-25-jdk-headless \
     openssh-client \
     pkg-config \
     postgresql \
+    postgresql-17-pgvector \
     procps \
     python3 \
     python3-pip \
@@ -45,6 +48,10 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     xz-utils \
     && ln -sf /usr/bin/fdfind /usr/local/bin/fd \
     && git lfs install --system --skip-repo \
+    && ln -sfn "/usr/lib/jvm/java-25-openjdk-$(dpkg --print-architecture)" /usr/lib/jvm/java-25 \
+    && test -x /usr/lib/jvm/java-25/bin/javac \
+    && test -f "$(pg_config --sharedir)/extension/vector.control" \
+    && test -f "$(pg_config --sharedir)/extension/pg_trgm.control" \
     && rm -rf /var/lib/apt/lists/*
 
 # The harness is written against this version of OpenCode.
@@ -102,7 +109,7 @@ RUN set -eux; \
 
 USER crew
 ENV HOME=/home/crew LANG=C.UTF-8
-ENV JAVA_HOME=/usr/lib/jvm/default-java
+ENV JAVA_HOME=/usr/lib/jvm/java-25
 ENV PATH="/home/crew/.local/bin:/usr/local/bin:/usr/bin:/bin"
 WORKDIR /home/crew
 CMD ["bash"]
