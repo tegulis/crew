@@ -10,6 +10,9 @@ ARG UV_VERSION=0.13.10
 
 ENV DEBIAN_FRONTEND=noninteractive
 
+# default-jdk-headless installs OpenJDK 21 and puts java and javac on the PATH through the alternatives system.
+# `/usr/lib/jvm/default-java` is a symlink that default-jre-headless creates to the JDK of the build's architecture.
+# libpq-dev provides `/usr/bin/pg_config`; the postgresql package brings the server of Debian trixie (17).
 # Git LFS gets its filter from the system config. It writes neither the project's `.git/config` nor its
 # `.git/hooks`, which a jail mounts read-only, and works with or without LFS hooks there.
 RUN apt-get update && apt-get install -y --no-install-recommends \
@@ -18,6 +21,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     ca-certificates \
     cmake \
     curl \
+    default-jdk-headless \
     fd-find \
     file \
     gh \
@@ -25,11 +29,13 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     git-lfs \
     jq \
     less \
+    libpq-dev \
     make \
     nodejs \
     npm \
     openssh-client \
     pkg-config \
+    postgresql \
     procps \
     python3 \
     python3-pip \
@@ -96,6 +102,7 @@ RUN set -eux; \
 
 USER crew
 ENV HOME=/home/crew LANG=C.UTF-8
+ENV JAVA_HOME=/usr/lib/jvm/default-java
 ENV PATH="/home/crew/.local/bin:/usr/local/bin:/usr/bin:/bin"
 WORKDIR /home/crew
 CMD ["bash"]
